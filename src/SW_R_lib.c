@@ -282,6 +282,10 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
     #ifdef RSWDEBUG
     if (debug) sw_printf(" finalize daily weather ...\n");
     #endif
+    // initialize weather state before finalizing, e.g.,
+    // "yesterday's" values (`eoy_*`) as missing for LOCF/weather generator
+    // and `trivialScaling` (`SW_CTL_init_run()` is called later)
+    SW_WTH_init_run(SoilWatRun.WeatherIn, &SoilWatRun.WeatherSim);
     n_years = SoilWatDomain.endyr - SoilWatDomain.startyr + 1;
     SW_WTH_finalize_yearly_weather(
         &SoilWatRun.MarkovIn,
@@ -773,6 +777,10 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
     #ifdef RSWDEBUG
     if (debug) sw_printf(" > finalize daily weather.\n");
     #endif
+    // initialize weather state before finalizing, e.g.,
+    // "yesterday's" values (`eoy_*`) as missing for LOCF/weather generator
+    // and `trivialScaling`
+    SW_WTH_init_run(SoilWatRun.WeatherIn, &SoilWatRun.WeatherSim);
     n_years = SoilWatDomain.endyr - SoilWatDomain.startyr + 1;
     SW_WTH_finalize_yearly_weather(
         &SoilWatRun.MarkovIn,

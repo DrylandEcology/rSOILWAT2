@@ -609,3 +609,33 @@ test_that("Weather data scaling", {
     expect_false(isTRUE(all.equal(res@SWCBULK@Day, ref@SWCBULK@Day)))
   }
 })
+
+
+test_that("Read inputs from files with LOCF imputation of missing weather", {
+  # Reading inputs from files also finalizes daily weather (incl. imputation).
+  # LOCF starts from "yesterday's" values, which must be missing at the start
+  # (not 0); otherwise, variables without daily inputs (here, shortwave
+  # radiation and vapor pressure) are "filled" with 0 every day, each such day
+  # counts toward the LOCF limit, and reading fails on day 4.
+
+  tmp_dir <- tempfile("ex1_locf_")
+  dir.create(tmp_dir)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  file.copy(path_example1, tmp_dir, recursive = TRUE)
+  path_locf <- file.path(tmp_dir, basename(path_example1))
+
+  fws <- file.path(path_locf, "Input", "weathsetup.in")
+  tmp <- readLines(fws)
+  ids <- grep("# 0 = use historical data only", tmp, fixed = TRUE)
+  expect_length(ids, 1L)
+  tmp[ids] <- sub("^[[:digit:]]+", "3", tmp[ids])
+  writeLines(tmp, fws)
+
+  expect_s4_class(
+    sw_inputDataFromFiles(
+      dir = path_locf,
+      files.in = file.path(path_locf, "files.in")
+    ),
+    "swInputData"
+  )
+})
