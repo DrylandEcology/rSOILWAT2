@@ -9,6 +9,7 @@ dbW_imputeWeather(
   use_wg = TRUE,
   seed = NULL,
   method_after_wg = c("interp", "locf", "mean", "none", "fail"),
+  method_missing_rh = method_after_wg,
   nmax_run = Inf,
   elevation = NA,
   bounds = list(),
@@ -26,6 +27,12 @@ or a data frame as returned by \code{\link[=dbW_weatherData_to_dataframe]{dbW_we
 \item{method_after_wg}{A string. The imputation type passed
 to \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}}, if any missing values remain after the
 weather generator.}
+
+\item{method_missing_rh}{A string. The imputation type passed
+to \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}} to impute missing relative humidity
+on days with generated air temperature (if \code{use_wg} is \code{TRUE})
+before the weather generator, see details. Accepts the same values as
+\code{method_after_wg}; defaults to the value of \code{method_after_wg}.}
 
 \item{nmax_run}{An integer value. Runs (sets of consecutive missing values)
 that are equal or shorter to \code{nmax_run} are imputed;
@@ -61,10 +68,18 @@ The weather generator (see \code{\link[=dbW_generateWeather]{dbW_generateWeather
 for all implemented variables \code{\link[=weatherGenerator_dataColumns]{weatherGenerator_dataColumns()}} on days
 where at least one of these variables is missing; this is to maintain
 physical consistency among those variables.
+
 Missing values of other variables that are derived by \code{SOILWAT2}
 during weather generation (e.g., vapor pressure calculated from relative
 humidity on days with generated air temperature) are filled in as well;
 observed values of those variables are retained.
+
+Missing relative humidity inputs are first imputed (by \code{method_missing_rh})
+on days with generated air temperature if no humidity input of higher
+precedence is available. If \code{"none"}, then relative humidity is not imputed
+before the weather generator; if \code{"fail"}, then an error is generated
+if relative humidity requires imputation before the weather generator.
+
 This differs from the approach employed by \code{method_after_wg}
 which imputes missing variables for each variable separately
 (see \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}}).

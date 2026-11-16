@@ -1327,6 +1327,12 @@ dbW_generateWeather <- function(
 #' @param method_after_wg A string. The imputation type passed
 #' to [rSW2utils::impute_df()], if any missing values remain after the
 #' weather generator.
+#' @param method_missing_rh A string. The imputation type passed
+#' to [rSW2utils::impute_df()] to impute missing relative humidity
+#' on days with generated air temperature (if `use_wg` is `TRUE`)
+#' before the weather generator, see details. Accepts the same values as
+#' `method_after_wg`; defaults to the value of `method_after_wg`.
+#'
 #' @param nmax_run An integer value. Runs (sets of consecutive missing values)
 #' that are equal or shorter to `nmax_run` are imputed;
 #' longer runs remain unchanged. Passed to [rSW2utils::impute_df()].
@@ -1346,10 +1352,18 @@ dbW_generateWeather <- function(
 #' for all implemented variables [weatherGenerator_dataColumns()] on days
 #' where at least one of these variables is missing; this is to maintain
 #' physical consistency among those variables.
+#'
 #' Missing values of other variables that are derived by `SOILWAT2`
 #' during weather generation (e.g., vapor pressure calculated from relative
 #' humidity on days with generated air temperature) are filled in as well;
 #' observed values of those variables are retained.
+#'
+#' Missing relative humidity inputs are first imputed (by `method_missing_rh`)
+#' on days with generated air temperature if no humidity input of higher
+#' precedence is available. If `"none"`, then relative humidity is not imputed
+#' before the weather generator; if `"fail"`, then an error is generated
+#' if relative humidity requires imputation before the weather generator.
+#'
 #' This differs from the approach employed by `method_after_wg`
 #' which imputes missing variables for each variable separately
 #' (see [rSW2utils::impute_df()]).
@@ -1420,6 +1434,7 @@ dbW_imputeWeather <- function(
   use_wg = TRUE,
   seed = NULL,
   method_after_wg = c("interp", "locf", "mean", "none", "fail"),
+  method_missing_rh = method_after_wg,
   nmax_run = Inf,
   elevation = NA,
   bounds = list(),
@@ -1427,8 +1442,15 @@ dbW_imputeWeather <- function(
 ) {
 
   method_after_wg <- match.arg(method_after_wg)
+  method_missing_rh <- match.arg(
+    method_missing_rh,
+    choices = c("interp", "locf", "mean", "none", "fail")
+  )
 
-  if (method_after_wg == "interp" || isTRUE(is.finite(nmax_run))) {
+  if (
+    any(c(method_after_wg, method_missing_rh) == "interp") ||
+      isTRUE(is.finite(nmax_run))
+  ) {
     stopifnot(
       # `rSW2utils::impute_df()` v0.2.1 required for
       # type "interp" and argument "nmax_run"
@@ -1451,6 +1473,55 @@ dbW_imputeWeather <- function(
     isTRUE(as.logical(use_wg)[[1L]]) &&
       any(is_missing_weather(weatherData[, vars_wgen, drop = FALSE]))
   ) {
+    #--- Impute relative humidity on days with generated air temperature
+    # if no humidity input of higher precedence is available;
+    # `SOILWAT2` then derives vapor pressure from relative humidity and
+    # the generated air temperature (which is physically consistent),
+    # whereas imputing vapor pressure separately (after weather generation)
+    # can result in supersaturation (relative humidity > 100%)
+    vars_humid <- intersect(
+      c(
+        "actVP_kPa", "Tdewpoint_C", "specHavg_gPERkg", "rHmax_pct", "rHmin_pct"
+      ),
+      colnames(weatherData)
+    )
+
+    if (
+      "rHavg_pct" %in% colnames(weatherData) && method_missing_rh != "none"
+    ) {
+      tmp_rh <- weatherData[, "rHavg_pct", drop = FALSE]
+      ids_rh <- is_missing_weather(tmp_rh[, 1L]) &
+        apply(
+          is_missing_weather(weatherData[, vars_wgen, drop = FALSE]),
+          MARGIN = 1L,
+          FUN = any
+        ) &
+        apply(
+          is_missing_weather(weatherData[, vars_humid, drop = FALSE]),
+          MARGIN = 1L,
+          FUN = all
+        )
+
+      if (any(ids_rh) && !all(is_missing_weather(tmp_rh[, 1L]))) {
+        if (method_missing_rh == "fail") {
+          stop(
+            "Missing relative humidity on n = ", sum(ids_rh),
+            " days with generated air temperature ",
+            "(method_missing_rh = 'fail').",
+            call. = FALSE
+          )
+        }
+
+        tmp_rh[is_missing_weather(tmp_rh[, 1L]), 1L] <- NA
+        tmp_rh <- rSW2utils::impute_df(
+          tmp_rh,
+          imputation_type = method_missing_rh,
+          nmax_run = nmax_run
+        )
+        weatherData[ids_rh, "rHavg_pct"] <- tmp_rh[ids_rh, 1L]
+      }
+    }
+
     #--- Use weather generator for available variables
     tmp <- dbW_generateWeather(
       weatherData = weatherData,
