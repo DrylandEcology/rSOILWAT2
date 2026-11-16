@@ -181,6 +181,23 @@ setMethod(
 #'  \code{rSOILWAT2::sw_exampleData}
 #'  (i.e., the \pkg{SOILWAT2} "testing" defaults) are copied.
 #'
+#' @section Imputation of missing weather:
+#' The method to impute missing daily weather values corresponds to
+#' the option of `SOILWAT2` input file `"weathsetup.in"`:
+#'   * use historical data only (option 0): all of `use_weathergenerator`,
+#'     `use_weathergenerator_only`, and `use_LOCF` are `FALSE`
+#'   * weather generator for missing values (option 1):
+#'     `use_weathergenerator` is `TRUE`
+#'   * weather generator for all weather (option 2):
+#'     `use_weathergenerator` and `use_weathergenerator_only` are `TRUE`
+#'   * last-observation-carried-forward `"LOCF"` for missing values
+#'     (option 3; missing precipitation is set to 0): `use_LOCF` is `TRUE`
+#'
+#' The weather generator and `LOCF` are mutually exclusive;
+#' replacement methods `swWeather_UseMarkov<-`, `swWeather_UseMarkovOnly<-`,
+#' and `swWeather_UseLOCF<-` turn off the other method
+#' if a method is turned on.
+#'
 #' @seealso \code{\linkS4class{swInputData}}
 #'
 #' @examples
@@ -188,6 +205,7 @@ setMethod(
 #' x <- new("swWeather")
 #' x <- swWeather()
 #'
+#' @md
 #' @name swWeather-class
 #' @export
 setClass(
@@ -205,7 +223,8 @@ setClass(
     desc_rsds = "integer",
     dailyInputFlags = "logical",
     correctWeatherValues = "logical",
-    isRelHumidInputOverIce = "logical"
+    isRelHumidInputOverIce = "logical",
+    use_LOCF = "logical"
   ),
   # TODO: this class should not contain `swMonthlyScalingParams` but
   # instead be a composition, i.e., have a slot of that class
@@ -227,7 +246,8 @@ setClass(
     # NOTE: 3 must be
     # equal to rSW2_glovars[["kSOILWAT2"]][["kINT"]][["NFIXWEATHER"]]
     correctWeatherValues = rep(NA, 3L),
-    isRelHumidInputOverIce = NA
+    isRelHumidInputOverIce = NA,
+    use_LOCF = NA
   )
 )
 
@@ -255,6 +275,18 @@ setValidity(
         )
         val <- if (isTRUE(val)) msg else c(val, msg)
       }
+    }
+
+    if (
+      isTRUE(object@use_LOCF) &&
+        (isTRUE(object@use_weathergenerator) ||
+          isTRUE(object@use_weathergenerator_only))
+    ) {
+      msg <- paste(
+        "@use_LOCF and @use_weathergenerator (or @use_weathergenerator_only)",
+        "cannot both be TRUE."
+      )
+      val <- if (isTRUE(val)) msg else c(val, msg)
     }
 
     val
@@ -383,6 +415,14 @@ setMethod(
 #' @rdname swWeather-class
 #' @export
 setMethod(
+  "swWeather_UseLOCF",
+  "swWeather",
+  function(object) object@use_LOCF
+)
+
+#' @rdname swWeather-class
+#' @export
+setMethod(
   "swWeather_UseSnow",
   "swWeather",
   function(object) object@UseSnow
@@ -456,6 +496,9 @@ setReplaceMethod(
   signature = "swWeather",
   function(object, value) {
     object@use_weathergenerator <- as.logical(value)
+    if (isTRUE(object@use_weathergenerator)) {
+      object@use_LOCF <- FALSE
+    }
     validObject(object)
     object
   }
@@ -469,8 +512,26 @@ setReplaceMethod(
   signature = "swWeather",
   function(object, value) {
     object@use_weathergenerator_only <- as.logical(value)
-    if (object@use_weathergenerator_only) {
+    if (isTRUE(object@use_weathergenerator_only)) {
       object@use_weathergenerator <- TRUE
+      object@use_LOCF <- FALSE
+    }
+    validObject(object)
+    object
+  }
+)
+
+
+#' @rdname swWeather-class
+#' @export
+setReplaceMethod(
+  "swWeather_UseLOCF",
+  signature = "swWeather",
+  function(object, value) {
+    object@use_LOCF <- as.logical(value)
+    if (isTRUE(object@use_LOCF)) {
+      object@use_weathergenerator <- FALSE
+      object@use_weathergenerator_only <- FALSE
     }
     validObject(object)
     object

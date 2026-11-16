@@ -10,6 +10,7 @@
 \alias{swWeather_pct_SnowRunoff,swWeather-method}
 \alias{swWeather_UseMarkov,swWeather-method}
 \alias{swWeather_UseMarkovOnly,swWeather-method}
+\alias{swWeather_UseLOCF,swWeather-method}
 \alias{swWeather_UseSnow,swWeather-method}
 \alias{swWeather_MonScalingParams,swWeather-method}
 \alias{swWeather_DaysRunningAverage<-,swWeather-method}
@@ -18,6 +19,7 @@
 \alias{swWeather_pct_SnowRunoff<-,swWeather-method}
 \alias{swWeather_UseMarkov<-,swWeather-method}
 \alias{swWeather_UseMarkovOnly<-,swWeather-method}
+\alias{swWeather_UseLOCF<-,swWeather-method}
 \alias{swWeather_UseSnow<-,swWeather-method}
 \alias{swWeather_MonScalingParams<-,swWeather-method}
 \title{Class \code{"swWeather"}}
@@ -36,6 +38,8 @@ swWeather(...)
 
 \S4method{swWeather_UseMarkovOnly}{swWeather}(object)
 
+\S4method{swWeather_UseLOCF}{swWeather}(object)
+
 \S4method{swWeather_UseSnow}{swWeather}(object)
 
 \S4method{swWeather_MonScalingParams}{swWeather}(object)
@@ -51,6 +55,8 @@ swWeather(...)
 \S4method{swWeather_UseMarkov}{swWeather}(object) <- value
 
 \S4method{swWeather_UseMarkovOnly}{swWeather}(object) <- value
+
+\S4method{swWeather_UseLOCF}{swWeather}(object) <- value
 
 \S4method{swWeather_UseSnow}{swWeather}(object) <- value
 
@@ -72,8 +78,29 @@ If dots are missing, then corresponding values of
 }
 \description{
 The methods listed below work on this class and the proper slot of the class
-  \code{\linkS4class{swInputData}}.
+\code{\linkS4class{swInputData}}.
 }
+\section{Imputation of missing weather}{
+
+The method to impute missing daily weather values corresponds to
+the option of \code{SOILWAT2} input file \code{"weathsetup.in"}:
+\itemize{
+\item use historical data only (option 0): all of \code{use_weathergenerator},
+\code{use_weathergenerator_only}, and \code{use_LOCF} are \code{FALSE}
+\item weather generator for missing values (option 1):
+\code{use_weathergenerator} is \code{TRUE}
+\item weather generator for all weather (option 2):
+\code{use_weathergenerator} and \code{use_weathergenerator_only} are \code{TRUE}
+\item last-observation-carried-forward \code{"LOCF"} for missing values
+(option 3; missing precipitation is set to 0): \code{use_LOCF} is \code{TRUE}
+}
+
+The weather generator and \code{LOCF} are mutually exclusive;
+replacement methods \verb{swWeather_UseMarkov<-}, \verb{swWeather_UseMarkovOnly<-},
+and \verb{swWeather_UseLOCF<-} turn off the other method
+if a method is turned on.
+}
+
 \examples{
 showClass("swWeather")
 x <- new("swWeather")

@@ -4,6 +4,7 @@
 
 ## New features
 * New seasonal output time step: MAM (season 1), JJA, SON, DJF.
+* Imputation of missing weather by last-observation-carried-forward (`LOCF`).
 
 ## Changes to interface
 * The class `"swOUT"` gained a new output time step `"seasonal"`.
@@ -13,6 +14,11 @@
   each `"outkey"`.
 * Class `"swFiles"` slot `"InFiles"` contains now 31 file names.
 * The class `"swWeather"` gained a new slot `"isRelHumidInputOverIce"`.
+* The class `"swWeather"` gained a new slot `"use_LOCF"` with
+  new methods `swWeather_UseLOCF()`.
+* `dbW_generateWeather()` gained a new argument `method` and
+  `dbW_imputeWeather()` gained a new argument `method_wg` to select the
+  weather generator or last-observation-carried-forward.
 
 ## Bugfix
 * `dbW_imputeWeather()` with `use_wg = TRUE` now also fills in missing values

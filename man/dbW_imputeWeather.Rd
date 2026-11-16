@@ -13,14 +13,16 @@ dbW_imputeWeather(
   nmax_run = Inf,
   elevation = NA,
   bounds = list(),
-  return_weatherDF = FALSE
+  return_weatherDF = FALSE,
+  method_wg = c("markov", "locf")
 )
 }
 \arguments{
 \item{weatherData}{A list of elements of class \code{\link{swWeatherData}}
 or a data frame as returned by \code{\link[=dbW_weatherData_to_dataframe]{dbW_weatherData_to_dataframe()}}.}
 
-\item{use_wg}{A logical value. Should the weather generator be used first?}
+\item{use_wg}{A logical value. Should the weather generator
+(or \code{SOILWAT2}'s \code{LOCF}, see \code{method_wg}) be used first?}
 
 \item{seed}{An integer value or \code{NULL}. See \code{\link[base:set.seed]{base::set.seed()}}.}
 
@@ -30,9 +32,10 @@ weather generator.}
 
 \item{method_missing_rh}{A string. The imputation type passed
 to \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}} to impute missing relative humidity
-on days with generated air temperature (if \code{use_wg} is \code{TRUE})
-before the weather generator, see details. Accepts the same values as
-\code{method_after_wg}; defaults to the value of \code{method_after_wg}.}
+on days with generated air temperature (if \code{use_wg} is \code{TRUE} and
+\code{method_wg} is \code{"markov"}) before the weather generator, see details.
+Accepts the same values as \code{method_after_wg};
+defaults to the value of \code{method_after_wg}.}
 
 \item{nmax_run}{An integer value. Runs (sets of consecutive missing values)
 that are equal or shorter to \code{nmax_run} are imputed;
@@ -48,6 +51,12 @@ of \code{weatherData} into the provided range, see \code{\link[=weather_dataBoun
 recommended values.}
 
 \item{return_weatherDF}{A logical value. See section "Value".}
+
+\item{method_wg}{A character string. The \code{SOILWAT2} method used
+first (if \code{use_wg} is \code{TRUE}), passed as \code{method} to
+\code{\link[=dbW_generateWeather]{dbW_generateWeather()}}: \code{"markov"}, i.e., the weather generator, or
+\code{"locf"}, i.e., last-observation-carried-forward
+(at most 3 imputed days per calendar year, see \code{\link[=dbW_generateWeather]{dbW_generateWeather()}}).}
 }
 \value{
 An updated copy of \code{weatherData} where missing values are imputed.
@@ -58,7 +67,8 @@ a list of elements of class \code{\link{swWeatherData}}.
 }
 \description{
 Impute missing weather values first by the weather generator
-(for supported variables, see \code{\link[=weatherGenerator_dataColumns]{weatherGenerator_dataColumns()}}) and
+(for supported variables, see \code{\link[=weatherGenerator_dataColumns]{weatherGenerator_dataColumns()}};
+or by \code{SOILWAT2}'s \code{LOCF}, see \code{method_wg}) and
 second, if any missing values remain, using one of the imputation types
 provided by \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}} for each variable separately.
 }
@@ -79,6 +89,12 @@ on days with generated air temperature if no humidity input of higher
 precedence is available. If \code{"none"}, then relative humidity is not imputed
 before the weather generator; if \code{"fail"}, then an error is generated
 if relative humidity requires imputation before the weather generator.
+
+If \code{method_wg} is \code{"locf"}, then \code{SOILWAT2} carries forward missing values
+for each variable separately (missing precipitation is set to 0)
+except that missing relative humidity is derived from (imputed)
+actual vapor pressure if available, see \code{\link[=dbW_generateWeather]{dbW_generateWeather()}};
+relative humidity is not imputed before by \code{method_missing_rh}.
 
 This differs from the approach employed by \code{method_after_wg}
 which imputes missing variables for each variable separately

@@ -631,11 +631,55 @@ test_that("Read inputs from files with LOCF imputation of missing weather", {
   tmp[ids] <- sub("^[[:digit:]]+", "3", tmp[ids])
   writeLines(tmp, fws)
 
-  expect_s4_class(
-    sw_inputDataFromFiles(
-      dir = path_locf,
-      files.in = file.path(path_locf, "files.in")
-    ),
-    "swInputData"
+  sw_locf <- sw_inputDataFromFiles(
+    dir = path_locf,
+    files.in = file.path(path_locf, "files.in")
   )
+  expect_s4_class(sw_locf, "swInputData")
+
+  # LOCF setting is retained in the R interface
+  expect_true(swWeather_UseLOCF(sw_locf))
+  expect_false(swWeather_UseMarkov(sw_locf))
+  expect_false(swWeather_UseMarkovOnly(sw_locf))
+
+  # Example weather has no missing values: LOCF does not change the simulation
+  sw_hist <- sw_locf
+  swWeather_UseLOCF(sw_hist) <- FALSE
+  expect_identical(
+    slot(sw_exec(inputData = sw_locf, quiet = TRUE), "SWPMATRIC"),
+    slot(sw_exec(inputData = sw_hist, quiet = TRUE), "SWPMATRIC")
+  )
+})
+
+
+test_that("Weather imputation methods are mutually exclusive", {
+  sww <- swWeather()
+  expect_false(swWeather_UseLOCF(sww))
+  expect_false(swWeather_UseLOCF(rSOILWAT2::sw_exampleData))
+
+  swWeather_UseLOCF(sww) <- TRUE
+  expect_true(swWeather_UseLOCF(sww))
+  expect_false(swWeather_UseMarkov(sww))
+  expect_false(swWeather_UseMarkovOnly(sww))
+
+  swWeather_UseMarkov(sww) <- TRUE
+  expect_true(swWeather_UseMarkov(sww))
+  expect_false(swWeather_UseLOCF(sww))
+
+  swWeather_UseLOCF(sww) <- TRUE
+  swWeather_UseMarkovOnly(sww) <- TRUE
+  expect_true(swWeather_UseMarkov(sww))
+  expect_true(swWeather_UseMarkovOnly(sww))
+  expect_false(swWeather_UseLOCF(sww))
+
+  # Methods for class `swInputData`
+  sw_in <- rSOILWAT2::sw_exampleData
+  swWeather_UseLOCF(sw_in) <- TRUE
+  expect_true(swWeather_UseLOCF(sw_in))
+  expect_false(swWeather_UseMarkov(sw_in))
+
+  # Validity: LOCF and weather generator cannot both be turned on
+  sww@use_LOCF <- TRUE
+  expect_type(validObject(sww, test = TRUE), "character")
+  expect_error(validObject(sww), "cannot both be TRUE")
 })

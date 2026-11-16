@@ -1167,9 +1167,12 @@ compare_weather <- function(
 #' If `NULL`, then [dbW_estimate_WGen_coefs()] is called on `weatherData`.
 #' @param seed An integer value or `NULL`. See [base::set.seed()].
 #' @param return_weatherDF A logical value. See section "Value".
+#' @param method A character string. The `SOILWAT2` method to impute
+#' missing values: `"markov"`, i.e., the weather generator, or
+#' `"locf"`, i.e., last-observation-carried-forward, see details.
 #'
 #' @return An updated copy of `weatherData` where missing values are imputed
-#' by the weather generator.
+#' by the weather generator (or by `LOCF`).
 #' If `return_weatherDF` is `TRUE`, then the result is converted to a
 #' data frame where columns represent weather variables.
 #' If `return_weatherDF` is `FALSE`, then the result is
@@ -1182,6 +1185,20 @@ compare_weather <- function(
 #' variables is missing; if any value is missing, then values for that day of
 #' all implemented variables will be replaced by those produced
 #' by the weather generator.
+#'
+#' If `method` is `"locf"`, then `SOILWAT2` imputes missing values with
+#' the value of the previous day (last-observation-carried-forward, `LOCF`;
+#' corresponding to option 3 of `"weathsetup.in"`): missing air temperature,
+#' cloud cover, wind speed, shortwave radiation, and actual vapor pressure are
+#' carried forward; missing relative humidity is derived from
+#' (imputed) actual vapor pressure if available (otherwise carried forward);
+#' and missing precipitation is set to 0.
+#' Arguments `wgen_coeffs`, `imputation_type`, `imputation_span`, and `seed`
+#' are not used.
+#' Values are not carried forward from before the first day,
+#' i.e., missing values at the start remain missing.
+#' `SOILWAT2` limits `LOCF` to at most 3 imputed days per calendar year
+#' and throws an error if more days require imputation.
 #'
 #' @seealso [dbW_imputeWeather()]
 #'
@@ -1238,6 +1255,11 @@ compare_weather <- function(
 #' )
 #' unlink(list.files(path), force = TRUE)
 #'
+#' ## Example 4: impute a few missing values by LOCF
+#' x4 <- wdata[wdata[, "Year"] == 2005, ]
+#' x4[c(10, 100, 200), c("Tmax_C", "PPT_cm")] <- NA
+#' wout4 <- dbW_generateWeather(x4, method = "locf", return_weatherDF = TRUE)
+#'
 #' @md
 #' @export
 dbW_generateWeather <- function(
@@ -1249,10 +1271,13 @@ dbW_generateWeather <- function(
   imputation_span = 5L,
   return_weatherDF = FALSE,
   digits = NA,
-  seed = NULL
+  seed = NULL,
+  method = c("markov", "locf")
 ) {
+  method <- match.arg(method)
+
   #--- Obtain missing/null arguments
-  if (is.null(wgen_coeffs)) {
+  if (method == "markov" && is.null(wgen_coeffs)) {
     wgen_coeffs <- dbW_estimate_WGen_coefs(
       weatherData,
       propagate_NAs = FALSE,
@@ -1280,13 +1305,18 @@ dbW_generateWeather <- function(
   # Set elevation
   swSite_IntrinsicSiteParams(sw_in)[3L] <- as.numeric(elevation)
 
-  # Turn on weather generator (to fill in missing values)
-  swWeather_UseMarkov(sw_in) <- TRUE
-  swWeather_UseMarkovOnly(sw_in) <- FALSE
+  if (method == "markov") {
+    # Turn on weather generator (to fill in missing values)
+    swWeather_UseMarkovOnly(sw_in) <- FALSE
+    swWeather_UseMarkov(sw_in) <- TRUE
 
-  # Set weather generator coefficients
-  swMarkov_Prob(sw_in) <- wgen_coeffs[["mkv_doy"]]
-  swMarkov_Conv(sw_in) <- wgen_coeffs[["mkv_woy"]]
+    # Set weather generator coefficients
+    swMarkov_Prob(sw_in) <- wgen_coeffs[["mkv_doy"]]
+    swMarkov_Conv(sw_in) <- wgen_coeffs[["mkv_woy"]]
+  } else {
+    # Turn on LOCF (to fill in missing values)
+    swWeather_UseLOCF(sw_in) <- TRUE
+  }
 
   # Turn off monthly use flags
   sw_in@weather@use_cloudCoverMonthly <- FALSE
@@ -1318,20 +1348,28 @@ dbW_generateWeather <- function(
 #' Impute missing weather values
 #'
 #' Impute missing weather values first by the weather generator
-#' (for supported variables, see [weatherGenerator_dataColumns()]) and
+#' (for supported variables, see [weatherGenerator_dataColumns()];
+#' or by `SOILWAT2`'s `LOCF`, see `method_wg`) and
 #' second, if any missing values remain, using one of the imputation types
 #' provided by [rSW2utils::impute_df()] for each variable separately.
 #'
 #' @inheritParams dbW_generateWeather
-#' @param use_wg A logical value. Should the weather generator be used first?
+#' @param use_wg A logical value. Should the weather generator
+#' (or `SOILWAT2`'s `LOCF`, see `method_wg`) be used first?
+#' @param method_wg A character string. The `SOILWAT2` method used
+#' first (if `use_wg` is `TRUE`), passed as `method` to
+#' [dbW_generateWeather()]: `"markov"`, i.e., the weather generator, or
+#' `"locf"`, i.e., last-observation-carried-forward
+#' (at most 3 imputed days per calendar year, see [dbW_generateWeather()]).
 #' @param method_after_wg A string. The imputation type passed
 #' to [rSW2utils::impute_df()], if any missing values remain after the
 #' weather generator.
 #' @param method_missing_rh A string. The imputation type passed
 #' to [rSW2utils::impute_df()] to impute missing relative humidity
-#' on days with generated air temperature (if `use_wg` is `TRUE`)
-#' before the weather generator, see details. Accepts the same values as
-#' `method_after_wg`; defaults to the value of `method_after_wg`.
+#' on days with generated air temperature (if `use_wg` is `TRUE` and
+#' `method_wg` is `"markov"`) before the weather generator, see details.
+#' Accepts the same values as `method_after_wg`;
+#' defaults to the value of `method_after_wg`.
 #'
 #' @param nmax_run An integer value. Runs (sets of consecutive missing values)
 #' that are equal or shorter to `nmax_run` are imputed;
@@ -1363,6 +1401,12 @@ dbW_generateWeather <- function(
 #' precedence is available. If `"none"`, then relative humidity is not imputed
 #' before the weather generator; if `"fail"`, then an error is generated
 #' if relative humidity requires imputation before the weather generator.
+#'
+#' If `method_wg` is `"locf"`, then `SOILWAT2` carries forward missing values
+#' for each variable separately (missing precipitation is set to 0)
+#' except that missing relative humidity is derived from (imputed)
+#' actual vapor pressure if available, see [dbW_generateWeather()];
+#' relative humidity is not imputed before by `method_missing_rh`.
 #'
 #' This differs from the approach employed by `method_after_wg`
 #' which imputes missing variables for each variable separately
@@ -1438,9 +1482,11 @@ dbW_imputeWeather <- function(
   nmax_run = Inf,
   elevation = NA,
   bounds = list(),
-  return_weatherDF = FALSE
+  return_weatherDF = FALSE,
+  method_wg = c("markov", "locf")
 ) {
 
+  method_wg <- match.arg(method_wg)
   method_after_wg <- match.arg(method_after_wg)
   method_missing_rh <- match.arg(
     method_missing_rh,
@@ -1469,9 +1515,25 @@ dbW_imputeWeather <- function(
 
   vars_wgen <- weatherGenerator_dataColumns()
 
+  # Variables that are imputed by `SOILWAT2`:
+  # weather generator: generated variables;
+  # LOCF: all weather variables with at least one value
+  vars_sw <- if (method_wg == "locf") {
+    tmp <- intersect(weather_dataColumns(), colnames(weatherData))
+    tmp[
+      apply(
+        !is_missing_weather(weatherData[, tmp, drop = FALSE]),
+        MARGIN = 2L,
+        FUN = any
+      )
+    ]
+  } else {
+    vars_wgen
+  }
+
   if (
     isTRUE(as.logical(use_wg)[[1L]]) &&
-      any(is_missing_weather(weatherData[, vars_wgen, drop = FALSE]))
+      any(is_missing_weather(weatherData[, vars_sw, drop = FALSE]))
   ) {
     #--- Impute relative humidity on days with generated air temperature
     # if no humidity input of higher precedence is available;
@@ -1487,7 +1549,9 @@ dbW_imputeWeather <- function(
     )
 
     if (
-      "rHavg_pct" %in% colnames(weatherData) && method_missing_rh != "none"
+      method_wg == "markov" &&
+        "rHavg_pct" %in% colnames(weatherData) &&
+        method_missing_rh != "none"
     ) {
       tmp_rh <- weatherData[, "rHavg_pct", drop = FALSE]
       ids_rh <- is_missing_weather(tmp_rh[, 1L]) &
@@ -1522,12 +1586,13 @@ dbW_imputeWeather <- function(
       }
     }
 
-    #--- Use weather generator for available variables
+    #--- Use weather generator (or LOCF) for available variables
     tmp <- dbW_generateWeather(
       weatherData = weatherData,
       elevation = elevation,
       return_weatherDF = TRUE,
-      seed = seed
+      seed = seed,
+      method = method_wg
     )
 
     weatherData[, vars_wgen] <- tmp[, vars_wgen]
@@ -1564,7 +1629,12 @@ dbW_imputeWeather <- function(
     if (method_after_wg == "fail") {
       stop(
         "Missing values in variables ",
-        if (use_wg) "after weather generator ",
+        if (use_wg) {
+          paste0(
+            "after ",
+            if (method_wg == "locf") "LOCF " else "weather generator "
+          )
+        },
         "(method_after_wg = 'fail'): ",
         toString(vars_wv[unique(needs_im[, "col"])]),
         call. = FALSE

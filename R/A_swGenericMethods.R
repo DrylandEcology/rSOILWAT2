@@ -213,7 +213,8 @@ format_timestamp <- function(object) {
 #'       * class [`swOUT-class`]: one new output time step `"seasonal"`
 #'       * class [`swOutput_KEY-class`]: one new output time step `"Season"`
 #'       * class [`swOutput-class`]: one new slot `"sn_nrow"`
-#'       * class [`swWeather-class`]: new slot `"isRelHumidInputOverIce"`
+#'       * class [`swWeather-class`]: new slots `"isRelHumidInputOverIce"`
+#'         and `"use_LOCF"`
 #'   * Changes with `v6.6.0`:
 #'       * class [`swSite-class`]: new slots `"PotSoilEvCoMethod"`,
 #'         `"RootingProfileMethod"`, `"RoughnessLengthGroundSurface"`,
@@ -995,6 +996,15 @@ setGeneric(
   function(object) standardGeneric("swWeather_UseMarkovOnly")
 )
 
+#' \code{swWeather_UseLOCF}
+#' @param object An object of class \code{\linkS4class{swWeather}} or
+#'   \code{\linkS4class{swInputData}}.
+#' @seealso \code{\linkS4class{swWeather}} and \code{\linkS4class{swInputData}}
+setGeneric(
+  "swWeather_UseLOCF",
+  function(object) standardGeneric("swWeather_UseLOCF")
+)
+
 #' \code{swWeather_UseSnow}
 #' @param object An object of class \code{\linkS4class{swWeather}} or
 #'   \code{\linkS4class{swInputData}}.
@@ -1092,6 +1102,16 @@ setGeneric(
 setGeneric(
   "swWeather_UseMarkovOnly<-",
   function(object, value) standardGeneric("swWeather_UseMarkovOnly<-")
+)
+
+#' \code{swWeather_UseLOCF<-}
+#' @param object An object of class \code{\linkS4class{swWeather}} or
+#'   \code{\linkS4class{swInputData}}.
+#' @param value A value to assign to a specific slot of the \code{object}.
+#' @seealso \code{\linkS4class{swWeather}} and \code{\linkS4class{swInputData}}
+setGeneric(
+  "swWeather_UseLOCF<-",
+  function(object, value) standardGeneric("swWeather_UseLOCF<-")
 )
 
 #' \code{swWeather_UseSnow<-}

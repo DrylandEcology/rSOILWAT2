@@ -63,6 +63,7 @@
 \alias{swWeather_pct_SnowRunoff,swInputData-method}
 \alias{swWeather_UseMarkov,swInputData-method}
 \alias{swWeather_UseMarkovOnly,swInputData-method}
+\alias{swWeather_UseLOCF,swInputData-method}
 \alias{swWeather_UseSnow,swInputData-method}
 \alias{swWeather_MonScalingParams,swInputData-method}
 \alias{set_swWeather<-,swInputData-method}
@@ -71,6 +72,7 @@
 \alias{swWeather_pct_SnowDrift<-,swInputData-method}
 \alias{swWeather_pct_SnowRunoff<-,swInputData-method}
 \alias{swWeather_UseMarkov<-,swInputData-method}
+\alias{swWeather_UseLOCF<-,swInputData-method}
 \alias{swWeather_UseMarkovOnly<-,swInputData-method}
 \alias{swWeather_UseSnow<-,swInputData-method}
 \alias{swWeather_MonScalingParams<-,swInputData-method}
@@ -336,6 +338,8 @@ swInputData(...)
 
 \S4method{swWeather_UseMarkovOnly}{swInputData}(object)
 
+\S4method{swWeather_UseLOCF}{swInputData}(object)
+
 \S4method{swWeather_UseSnow}{swInputData}(object)
 
 \S4method{swWeather_MonScalingParams}{swInputData}(object)
@@ -351,6 +355,8 @@ swInputData(...)
 \S4method{swWeather_pct_SnowRunoff}{swInputData}(object) <- value
 
 \S4method{swWeather_UseMarkov}{swInputData}(object) <- value
+
+\S4method{swWeather_UseLOCF}{swInputData}(object) <- value
 
 \S4method{swWeather_UseMarkovOnly}{swInputData}(object) <- value
 

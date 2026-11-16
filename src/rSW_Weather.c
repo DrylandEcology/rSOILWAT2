@@ -54,7 +54,8 @@ static char *cSW_WTH_names[] = {
   "desc_rsds",
   "dailyInputFlags",
   "correctWeatherValues",
-  "isRelHumidInputOverIce"
+  "isRelHumidInputOverIce",
+  "use_LOCF"
 };
 
 
@@ -123,6 +124,7 @@ SEXP onGet_SW_WTH_setup(void) {
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
         desc_rsds,
         isRelHumidInputOverIce,
+        use_LOCF,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams, MonthlyScalingParams_names, MonthlyScalingParams_names_x, MonthlyScalingParams_names_y;
@@ -140,7 +142,8 @@ SEXP onGet_SW_WTH_setup(void) {
 	PROTECT(pct_snowRunoff = NEW_NUMERIC(1));
 	REAL(pct_snowRunoff)[0] = w->pct_snowRunoff;
 	PROTECT(use_weathergenerator = NEW_LOGICAL(1));
-	LOGICAL_POINTER(use_weathergenerator)[0] = w->generateWeatherMethod == 2;
+	LOGICAL_POINTER(use_weathergenerator)[0] =
+		w->generateWeatherMethod == wgMKV;
 	PROTECT(use_weathergenerator_only = NEW_LOGICAL(1));
 	LOGICAL_POINTER(use_weathergenerator_only)[0] = w->use_weathergenerator_only;
 	PROTECT(yr_first = NEW_INTEGER(1));
@@ -161,6 +164,9 @@ SEXP onGet_SW_WTH_setup(void) {
 
 	PROTECT(isRelHumidInputOverIce = NEW_LOGICAL(1));
 	LOGICAL_POINTER(isRelHumidInputOverIce)[0] = w->isRelHumidInputOverIce;
+
+	PROTECT(use_LOCF = NEW_LOGICAL(1));
+	LOGICAL_POINTER(use_LOCF)[0] = w->generateWeatherMethod == wgLOCF;
 
 	PROTECT(dailyInputFlags = allocVector(LGLSXP, MAX_INPUT_COLUMNS));
 	for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
@@ -209,9 +215,10 @@ SEXP onGet_SW_WTH_setup(void) {
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[11]), dailyInputFlags);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[12]), fixWeatherData);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[13]), isRelHumidInputOverIce);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[14]), use_LOCF);
 
 
-	UNPROTECT(19);
+	UNPROTECT(20);
 	return SW_WTH;
 }
 
@@ -231,6 +238,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
         desc_rsds,
         isRelHumidInputOverIce,
+        use_LOCF,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams;
@@ -262,12 +270,26 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	PROTECT(pct_snowRunoff = GET_SLOT(SW_WTH, install(cSW_WTH_names[3])));
 	w->pct_snowRunoff = *REAL(pct_snowRunoff);
 
+	// Method to generate (missing) weather (see `weathsetup.in`):
+	// weather generator (if `use_weathergenerator` or
+	// `use_weathergenerator_only`), else LOCF (if `use_LOCF`),
+	// else historical data only; missing values (`NA`) are treated as FALSE
 	PROTECT(use_weathergenerator = GET_SLOT(SW_WTH, install(cSW_WTH_names[4])));
-	w->generateWeatherMethod = *INTEGER(use_weathergenerator) ? 2 : 0;
 	PROTECT(use_weathergenerator_only = GET_SLOT(SW_WTH, install(cSW_WTH_names[5])));
-	w->use_weathergenerator_only = (Bool) *INTEGER(use_weathergenerator_only);
-	if (w->use_weathergenerator_only) {
-		w->generateWeatherMethod = 2;
+	PROTECT(use_LOCF = GET_SLOT(SW_WTH, install(cSW_WTH_names[14])));
+
+	w->use_weathergenerator_only =
+		(Bool) (LOGICAL(use_weathergenerator_only)[0] == TRUE);
+
+	if (
+		w->use_weathergenerator_only ||
+		LOGICAL(use_weathergenerator)[0] == TRUE
+	) {
+		w->generateWeatherMethod = wgMKV;
+	} else if (LOGICAL(use_LOCF)[0] == TRUE) {
+		w->generateWeatherMethod = wgLOCF;
+	} else {
+		w->generateWeatherMethod = wgHist;
 	}
 
 	/* `SW_weather.yr` was removed from SOILWAT2:
@@ -328,7 +350,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
     LogInfo
 	);
 
-	UNPROTECT(13);
+	UNPROTECT(14);
 }
 
 
