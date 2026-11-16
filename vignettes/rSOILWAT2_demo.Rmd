@@ -338,8 +338,14 @@ data from `DayMet`
     som_frac = 0
   )
 
+  # Assign by name (column order of `soils_fixed` differs from soil layers)
   soil_new <- data.frame(rSOILWAT2::swSoils_Layers(sw_in)[0, ])
-  soil_new[seq_len(nrow(soils_fixed)), ] <- soils_fixed
+  sn1 <- c(
+    "depth_cm", "bulkDensity_g.cm.3", "gravel_content",
+    "sand_frac", "clay_frac", "som_frac"
+  )
+  sn2 <- c("depth", "bulkd", "gravel", "sand", "clay", "som_frac")
+  soil_new[seq_len(nrow(soils_fixed)), sn1] <- soils_fixed[, sn2]
 ```
 
 
