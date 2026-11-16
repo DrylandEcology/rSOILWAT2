@@ -78,6 +78,7 @@ SEXP onGet_SW_VPD(void) {
     int k;
     SW_VEGPROD_INPUTS *vi = SoilWatRun.VegProdIn;
     SW_VEGPROD_RUN_INPUTS *v = &SoilWatRun.RunIn.VegProdRunIn;
+    SW_VEGPROD_SIM *vs = &SoilWatRun.VegProdSim;
     SEXP swProd2;
     SEXP VegProd;
 
@@ -320,7 +321,7 @@ SEXP onGet_SW_VPD(void) {
     /* Get values for slot: CriticalSoilWaterPotential */
     PROTECT(CSWP = allocVector(REALSXP, NVEGTYPES));
     for (k = 0; k < NVEGTYPES; k++) {
-        REAL(CSWP)[k] = vi->veg.SWPcrit[k] / -10;
+        REAL(CSWP)[k] = vs->veg.SWPcrit[k] / -10;
     }
     setAttrib(CSWP, R_NamesSymbol, vegtype_names);
 
@@ -421,6 +422,7 @@ void onSet_SW_VPD(SEXP SW_VPD, LOG_INFO* LogInfo) {
     int k;
     SW_VEGPROD_INPUTS *vi = SoilWatRun.VegProdIn;
     SW_VEGPROD_RUN_INPUTS *v = &SoilWatRun.RunIn.VegProdRunIn;
+    SW_VEGPROD_SIM *vs = &SoilWatRun.VegProdSim;
 
     SEXP veg_method;
     SEXP VegComp;
@@ -572,11 +574,11 @@ void onSet_SW_VPD(SEXP SW_VPD, LOG_INFO* LogInfo) {
     /* Set values using slot: CriticalSoilWaterPotential */
     PROTECT(CSWP = GET_SLOT(SW_VPD, install(cVegProd_names[15])));
     for (k = 0; k < NVEGTYPES; k++) {
-        vi->veg.SWPcrit[k] = -10 * REAL(CSWP)[k];
+        vs->veg.SWPcrit[k] = -10 * REAL(CSWP)[k];
         // for use with get_swa for properly partitioning swa
-        vi->critSoilWater[k] = REAL(CSWP)[k];
+        vs->veg.critSoilWater[k] = REAL(CSWP)[k];
     }
-    get_critical_rank(vi);
+    get_critical_rank(vs);
 
 
     /* Set values using slot: MonthlyVeg */
@@ -796,7 +798,7 @@ SEXP rSW2_estimate_PotNatVeg_composition(SEXP MAP_mm, SEXP MAT_C, SEXP mean_mont
         UNPROTECT(10);
 
         sw_write_warnings("(rVegProd) ", &local_LogInfo);
-        sw_fail_on_error(&local_LogInfo);
+        sw_fail_on_error(rSW2_rank, &local_LogInfo);
     }
 
     return res;

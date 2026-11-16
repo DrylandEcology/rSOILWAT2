@@ -49,7 +49,7 @@
 		defined in SW_Output.c
 	*/
 void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
-	int i, msg_type;
+	int i;
 	OutKey k;
 	SEXP sep, outfile, tp_convert, dimTP;
 	int nrowTP = 0, ncolTP = 0;
@@ -57,7 +57,6 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	int *use;
 	// mykey, myobj and use are currently unused:
 	// int *use, *mykey, *myobj;
-	char msg[200]; // message to print
 	#ifdef RSWDEBUG
 	int debug = 0;
 	#endif
@@ -118,31 +117,24 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	PROTECT(outfile = GET_SLOT(OUT, install("outfile")));
 
 	ForEachOutKey(k) {
-		msg_type = SW_OUT_read_onekey(
+		SW_OUT_read_onekey(
             &SoilWatDomain.OutDom,
 			k,
 			(use[k]) ? sumtype[k] : eSW_Off,
-			msg,
-			sizeof msg,
 			&SoilWatRun.VegProdIn->use_SWA,
 			SoilWatRun.SiteIn->deepdrain,
-			SoilWatDomain.SW_PathInputs.txtInFiles
+			SoilWatDomain.SW_PathInputs.txtInFiles,
+			LogInfo
 		);
 
-		if (msg_type > 0) {
-			LogError(LogInfo, msg_type, "%s", msg);
-            if(LogInfo->stopRun) {
-                UNPROTECT(3); // Unprotect the three protected variables before exiting
-                return; // Exit function prematurely due to error
-            }
-			continue;
+		if (LogInfo->stopRun) {
+            goto cleanMem; // Exit function prematurely due to error
 		}
 
 		if (SoilWatDomain.OutDom.use[k]) {
 			SoilWatDomain.OutDom.outfile[k] = Str_Dup(CHAR(STRING_ELT(outfile, k)), LogInfo);
             if(LogInfo->stopRun) {
-                UNPROTECT(3); // Unprotect the three protected variables before exiting
-                return; // Exit function prematurely due to error
+                goto cleanMem; // Exit function prematurely due to error
             }
 
 			ForEachOutPeriod(i) {
@@ -154,6 +146,7 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	if (EchoInits)
 		echo_outputs(&SoilWatDomain.OutDom, LogInfo);
 
+cleanMem:
 	UNPROTECT(3);
 
 	#ifdef RSWDEBUG

@@ -1346,6 +1346,10 @@ dbW_generateWeather <- function(
 #' for all implemented variables [weatherGenerator_dataColumns()] on days
 #' where at least one of these variables is missing; this is to maintain
 #' physical consistency among those variables.
+#' Missing values of other variables that are derived by `SOILWAT2`
+#' during weather generation (e.g., vapor pressure calculated from relative
+#' humidity on days with generated air temperature) are filled in as well;
+#' observed values of those variables are retained.
 #' This differs from the approach employed by `method_after_wg`
 #' which imputes missing variables for each variable separately
 #' (see [rSW2utils::impute_df()]).
@@ -1456,6 +1460,20 @@ dbW_imputeWeather <- function(
     )
 
     weatherData[, vars_wgen] <- tmp[, vars_wgen]
+
+    #--- Fill missing values of other variables that `SOILWAT2` derived
+    # during weather generation (e.g., vapor pressure from relative humidity
+    # on days with generated air temperature); observed values are retained
+    vars_other <- setdiff(
+      Reduce(
+        intersect,
+        list(weather_dataColumns(), colnames(weatherData), colnames(tmp))
+      ),
+      vars_wgen
+    )
+    ids_fill <- is_missing_weather(weatherData[, vars_other, drop = FALSE]) &
+      !is_missing_weather(tmp[, vars_other, drop = FALSE])
+    weatherData[, vars_other][ids_fill] <- tmp[, vars_other][ids_fill]
   }
 
   #--- Imputation after first pass of weather generator

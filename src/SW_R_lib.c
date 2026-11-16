@@ -448,7 +448,7 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
     SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
   #ifdef RSWDEBUG
   if (debug) sw_printf(" onGetInputDataFromFiles completed.\n");
@@ -608,7 +608,7 @@ report: {
     SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
 }
 
     #ifdef RSWDEBUG
@@ -654,7 +654,7 @@ SEXP onGetOutputDeprecated(SEXP inputData) {
     SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return swOutput_Object;
@@ -807,7 +807,7 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
     SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
 
@@ -830,6 +830,7 @@ SEXP rSW2_readAllWeatherFromDisk(
   SEXP elevation,
   SEXP dailyInputFlags,
   SEXP fixWeatherData,
+  SEXP isRelHumidInputOverIce,
   SEXP sw_template
 ) {
   SEXP res = NULL, inputOptions;
@@ -854,7 +855,8 @@ SEXP rSW2_readAllWeatherFromDisk(
   elevation = PROTECT(coerceVector(elevation, REALSXP));
   dailyInputFlags = PROTECT(coerceVector(dailyInputFlags, LGLSXP));
   fixWeatherData = PROTECT(coerceVector(fixWeatherData, LGLSXP));
-  numUnprotects += 7;
+  isRelHumidInputOverIce = PROTECT(coerceVector(isRelHumidInputOverIce, LGLSXP));
+  numUnprotects += 8;
 
 
   /* Create convenience pointers */
@@ -935,6 +937,10 @@ SEXP rSW2_readAllWeatherFromDisk(
     SoilWatRun.WeatherIn->fixWeatherData[i] = xfix[i] ? swTRUE : swFALSE;
   }
 
+  // Convention of daily relative humidity inputs
+  SoilWatRun.WeatherIn->isRelHumidInputOverIce =
+    LOGICAL(isRelHumidInputOverIce)[0] ? swTRUE : swFALSE;
+
 
     // Read weather data
     #ifdef RSWDEBUG
@@ -973,7 +979,7 @@ SEXP rSW2_readAllWeatherFromDisk(
     SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;
@@ -1403,7 +1409,7 @@ SEXP rSW2_SWRC_PTF_estimate_parameters(
       UNPROTECT(7);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res_swrcp;
@@ -1534,7 +1540,7 @@ SEXP rSW2_SWRC_check_parameters(SEXP swrc_type, SEXP swrcp) {
       UNPROTECT(numUnprotects);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;
@@ -1708,7 +1714,7 @@ SEXP rSW2_SWRC(
       UNPROTECT(numUnprotects);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;

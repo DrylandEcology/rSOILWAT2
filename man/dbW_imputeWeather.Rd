@@ -61,6 +61,10 @@ The weather generator (see \code{\link[=dbW_generateWeather]{dbW_generateWeather
 for all implemented variables \code{\link[=weatherGenerator_dataColumns]{weatherGenerator_dataColumns()}} on days
 where at least one of these variables is missing; this is to maintain
 physical consistency among those variables.
+Missing values of other variables that are derived by \code{SOILWAT2}
+during weather generation (e.g., vapor pressure calculated from relative
+humidity on days with generated air temperature) are filled in as well;
+observed values of those variables are retained.
 This differs from the approach employed by \code{method_after_wg}
 which imputes missing variables for each variable separately
 (see \code{\link[rSW2utils:impute_df]{rSW2utils::impute_df()}}).

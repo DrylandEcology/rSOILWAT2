@@ -53,7 +53,8 @@ static char *cSW_WTH_names[] = {
   "use_humidityMonthly",
   "desc_rsds",
   "dailyInputFlags",
-  "correctWeatherValues"
+  "correctWeatherValues",
+  "isRelHumidInputOverIce"
 };
 
 
@@ -74,6 +75,7 @@ static void rSW2_setAllWeather(
   Bool use_windSpeedMonthly,
   Bool *dailyInputFlags,
   Bool *fixWeatherData,
+  Bool isRelHumidInputOverIce,
   double *cloudcov,
   double *windspeed,
   double *r_humidity,
@@ -120,6 +122,7 @@ SEXP onGet_SW_WTH_setup(void) {
         yr_first,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
         desc_rsds,
+        isRelHumidInputOverIce,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams, MonthlyScalingParams_names, MonthlyScalingParams_names_x, MonthlyScalingParams_names_y;
@@ -155,6 +158,9 @@ SEXP onGet_SW_WTH_setup(void) {
 
 	PROTECT(desc_rsds = NEW_INTEGER(1));
 	INTEGER_POINTER(desc_rsds)[0] = w->desc_rsds;
+
+	PROTECT(isRelHumidInputOverIce = NEW_LOGICAL(1));
+	LOGICAL_POINTER(isRelHumidInputOverIce)[0] = w->isRelHumidInputOverIce;
 
 	PROTECT(dailyInputFlags = allocVector(LGLSXP, MAX_INPUT_COLUMNS));
 	for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
@@ -202,9 +208,10 @@ SEXP onGet_SW_WTH_setup(void) {
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[10]), desc_rsds);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[11]), dailyInputFlags);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[12]), fixWeatherData);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[13]), isRelHumidInputOverIce);
 
 
-	UNPROTECT(18);
+	UNPROTECT(19);
 	return SW_WTH;
 }
 
@@ -223,6 +230,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
         use_weathergenerator, use_weathergenerator_only,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
         desc_rsds,
+        isRelHumidInputOverIce,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams;
@@ -281,6 +289,9 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	PROTECT(desc_rsds = GET_SLOT(SW_WTH, install(cSW_WTH_names[10])));
 	w->desc_rsds = (unsigned int) *INTEGER(desc_rsds);
 
+	PROTECT(isRelHumidInputOverIce = GET_SLOT(SW_WTH, install(cSW_WTH_names[13])));
+	w->isRelHumidInputOverIce = (Bool) *LOGICAL(isRelHumidInputOverIce);
+
 	PROTECT(dailyInputFlags = GET_SLOT(SW_WTH, install(cSW_WTH_names[11])));
 	p_dailyInputFlags = INTEGER(dailyInputFlags);
 	for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
@@ -317,7 +328,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
     LogInfo
 	);
 
-	UNPROTECT(12);
+	UNPROTECT(13);
 }
 
 
@@ -490,6 +501,7 @@ void onSet_WTH_DATA(SEXP weatherList, LOG_INFO* LogInfo) {
     w->use_windSpeedMonthly,
     w->dailyInputFlags,
     w->fixWeatherData,
+    w->isRelHumidInputOverIce,
     SoilWatRun.RunIn.SkyRunIn.cloudcov,
     SoilWatRun.RunIn.SkyRunIn.windspeed,
     SoilWatRun.RunIn.SkyRunIn.r_humidity,
@@ -512,6 +524,7 @@ static void rSW2_setAllWeather(
   Bool use_windSpeedMonthly,
   Bool *dailyInputFlags,
   Bool *fixWeatherData,
+  Bool isRelHumidInputOverIce,
   double *cloudcov,
   double *windspeed,
   double *r_humidity,
@@ -584,6 +597,7 @@ static void rSW2_setAllWeather(
             n_years,
             dailyInputFlags,
             fixWeatherData,
+            isRelHumidInputOverIce,
             tempWeatherHist,
             elevation,
             0,
@@ -763,6 +777,7 @@ SEXP rSW2_calc_SiteClimate(SEXP weatherList, SEXP yearStart, SEXP yearEnd,
       FALSE, // use_humidityMonthly,
       dailyInputFlags,
       fixWeatherData,
+      swFALSE, // isRelHumidInputOverIce: relative humidity is not used
       cloudcov,
       windspeed,
       r_humidity,
@@ -866,7 +881,7 @@ SEXP rSW2_calc_SiteClimate(SEXP weatherList, SEXP yearStart, SEXP yearEnd,
         deallocateAllWeather(&allHist);
 
         sw_write_warnings("(rWeather) ", &local_LogInfo);
-        sw_fail_on_error(&local_LogInfo);
+        sw_fail_on_error(rSW2_rank, &local_LogInfo);
     }
 
     return res;

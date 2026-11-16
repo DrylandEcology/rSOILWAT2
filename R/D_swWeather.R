@@ -204,7 +204,8 @@ setClass(
     use_humidityMonthly = "logical",
     desc_rsds = "integer",
     dailyInputFlags = "logical",
-    correctWeatherValues = "logical"
+    correctWeatherValues = "logical",
+    isRelHumidInputOverIce = "logical"
   ),
   # TODO: this class should not contain `swMonthlyScalingParams` but
   # instead be a composition, i.e., have a slot of that class
@@ -225,7 +226,8 @@ setClass(
     dailyInputFlags = rep(NA, 14L),
     # NOTE: 3 must be
     # equal to rSW2_glovars[["kSOILWAT2"]][["kINT"]][["NFIXWEATHER"]]
-    correctWeatherValues = rep(NA, 3L)
+    correctWeatherValues = rep(NA, 3L),
+    isRelHumidInputOverIce = NA
   )
 )
 

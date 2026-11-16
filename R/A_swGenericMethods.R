@@ -213,6 +213,7 @@ format_timestamp <- function(object) {
 #'       * class [`swOUT-class`]: one new output time step `"seasonal"`
 #'       * class [`swOutput_KEY-class`]: one new output time step `"Season"`
 #'       * class [`swOutput-class`]: one new slot `"sn_nrow"`
+#'       * class [`swWeather-class`]: new slot `"isRelHumidInputOverIce"`
 #'   * Changes with `v6.6.0`:
 #'       * class [`swSite-class`]: new slots `"PotSoilEvCoMethod"`,
 #'         `"RootingProfileMethod"`, `"RoughnessLengthGroundSurface"`,

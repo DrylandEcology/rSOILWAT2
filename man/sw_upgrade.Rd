@@ -114,6 +114,7 @@ List of changes:
 \item class \code{\link[=swOUT-class]{swOUT}}: one new output time step \code{"seasonal"}
 \item class \code{\link[=swOutput_KEY-class]{swOutput_KEY}}: one new output time step \code{"Season"}
 \item class \code{\link[=swOutput-class]{swOutput}}: one new slot \code{"sn_nrow"}
+\item class \code{\link[=swWeather-class]{swWeather}}: new slot \code{"isRelHumidInputOverIce"}
 }
 \item Changes with \code{v6.6.0}:
 \itemize{

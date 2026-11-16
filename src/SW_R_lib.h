@@ -45,6 +45,7 @@ SEXP rSW2_readAllWeatherFromDisk(
   SEXP elevation,
   SEXP dailyInputFlags,
   SEXP fixWeatherData,
+  SEXP isRelHumidInputOverIce,
   SEXP sw_template
 );
 SEXP sw_consts(void);

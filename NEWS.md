@@ -12,8 +12,14 @@
   the new output time step `"Season"` inherited from `"swOutput_KEY"` for
   each `"outkey"`.
 * Class `"swFiles"` slot `"InFiles"` contains now 31 file names.
+* The class `"swWeather"` gained a new slot `"isRelHumidInputOverIce"`.
 
 ## Bugfix
+* `dbW_imputeWeather()` with `use_wg = TRUE` now also fills in missing values
+  of other weather variables that `SOILWAT2` derives during weather generation
+  (e.g., vapor pressure from relative humidity on days with generated
+  air temperature), consistent with `dbW_generateWeather()`;
+  observed values are retained.
 * `sw_exec()` no longer resets soil temperature output of a successful run
   by mistake if the previously unprotected error flag was garbage collected.
 * Simulations now end on the last day of the last year requested by

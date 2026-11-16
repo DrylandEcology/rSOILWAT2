@@ -12,6 +12,7 @@ getWeatherData_folders(
   endYear = NULL,
   dailyInputFlags = c(rep(TRUE, 3L), rep(FALSE, 11L)),
   correctWeatherValues = rep(FALSE, 3L),
+  isRelHumidInputOverIce = FALSE,
   method = c("R", "C"),
   elevation = NA
 )
@@ -35,6 +36,11 @@ see \code{"weathsetup.in"}.}
 
 \item{correctWeatherValues}{A logical of vector of length \code{NFIXWEATHER},
 see \code{"weathsetup.in"}. Used only with \code{method} \code{"C"}.}
+
+\item{isRelHumidInputOverIce}{A logical value. Convention of daily
+relative humidity inputs: relative to saturation over liquid water at
+all temperatures (\code{FALSE}; \code{WMO} convention) or over ice at or below 0 C
+(\code{TRUE}). Used only with \code{method} \code{"C"}.}
 
 \item{method}{A character string. \code{"R"} uses code in \code{R} to read files as-is
 whereas \code{"C"} uses \code{"SOILWAT2"} code to read and process files.}
