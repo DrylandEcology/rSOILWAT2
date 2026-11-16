@@ -2620,7 +2620,7 @@ dbW_weather_to_SOILWATfiles <- function(
       sw.comments,
       file = sw.filename,
       sep = "\t",
-      eol = "\r\n",
+      eol = "\n",
       quote = FALSE,
       row.names = FALSE,
       col.names = FALSE
@@ -2644,7 +2644,7 @@ dbW_weather_to_SOILWATfiles <- function(
       file = sw.filename,
       append = TRUE,
       sep = "\t",
-      eol = "\r\n",
+      eol = "\n",
       quote = FALSE,
       row.names = FALSE,
       col.names = FALSE
