@@ -230,7 +230,7 @@ SEXP onGet_SW_WTH_setup(void) {
   Called by `rSW_CTL_obtain_inputs()` if `from_files` is `FALSE`.
 */
 void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
-	int i;
+	int i, tmp_desc_rsds;
 	SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 	SEXP
         use_snow, pct_snowdrift, pct_snowRunoff,
@@ -309,7 +309,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	w->use_humidityMonthly = (Bool) *INTEGER(use_humidityMonthly);
 
 	PROTECT(desc_rsds = GET_SLOT(SW_WTH, install(cSW_WTH_names[10])));
-	w->desc_rsds = (unsigned int) *INTEGER(desc_rsds);
+	tmp_desc_rsds = *INTEGER(desc_rsds); // validated below
 
 	PROTECT(isRelHumidInputOverIce = GET_SLOT(SW_WTH, install(cSW_WTH_names[13])));
 	w->isRelHumidInputOverIce = (Bool) *LOGICAL(isRelHumidInputOverIce);
@@ -349,6 +349,38 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 		w->dailyInputFlags,
     LogInfo
 	);
+	if (LogInfo->stopRun) {
+		UNPROTECT(14);
+		return; // Exit function prematurely due to error
+	}
+
+	// Validate `desc_rsds`: required (0, 1, or 2; see `solar_radiation()`)
+	// only if observed shortwave radiation is a daily input
+	if (tmp_desc_rsds == NA_INTEGER || tmp_desc_rsds < 0 || tmp_desc_rsds > 2) {
+		if (w->dailyInputFlags[SHORT_WR]) {
+			if (tmp_desc_rsds == NA_INTEGER) {
+				LogError(
+					LogInfo,
+					LOGERROR,
+					"`desc_rsds` is missing but required "
+					"because shortwave radiation is used as input "
+					"(expected 0, 1, or 2)."
+				);
+			} else {
+				LogError(
+					LogInfo,
+					LOGERROR,
+					"`desc_rsds` has an unrecognized value (%d); "
+					"expected 0, 1, or 2.",
+					tmp_desc_rsds
+				);
+			}
+			UNPROTECT(14);
+			return; // Exit function prematurely due to error
+		}
+	}
+
+	w->desc_rsds = (unsigned int) tmp_desc_rsds;
 
 	UNPROTECT(14);
 }

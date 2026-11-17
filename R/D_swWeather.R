@@ -289,6 +289,23 @@ setValidity(
       val <- if (isTRUE(val)) msg else c(val, msg)
     }
 
+    # `desc_rsds` must be 0, 1, or 2 if observed shortwave radiation is used
+    # as input (see `SOILWAT2`'s `solar_radiation()`)
+    id_rsds <- which(weather_dataColumns() == "shortWR")
+    if (
+      length(object@dailyInputFlags) >= id_rsds &&
+        isTRUE(object@dailyInputFlags[[id_rsds]]) &&
+        (length(object@desc_rsds) != 1L ||
+          !isTRUE(object@desc_rsds %in% 0L:2L))
+    ) {
+      msg <- paste(
+        "@desc_rsds must be 0, 1, or 2",
+        "because shortwave radiation is used as input",
+        "(@dailyInputFlags['shortWR'] is TRUE)."
+      )
+      val <- if (isTRUE(val)) msg else c(val, msg)
+    }
+
     val
   }
 )
