@@ -43,6 +43,27 @@ test_that("Upgrade old rSOILWAT2 input objects", {
 
 
 
+test_that("Upgrade old swCloud objects", {
+  xnew <- get_swCloud(rSOILWAT2::sw_exampleData)
+
+  # Before v6.7.0: `Cloud` had five rows (without "ShortWR")
+  xold <- xnew
+  xold@Cloud <- xnew@Cloud[-6L, , drop = FALSE]
+  expect_error(validObject(xold))
+
+  xupg <- sw_upgrade(xold)
+  expect_true(validObject(xupg))
+  expect_identical(xupg@Cloud[1:5, ], xnew@Cloud[1:5, ])
+  expect_all_true(is.na(xupg@Cloud["ShortWR", ]))
+
+  # `sw_exec()` fails gracefully with an outdated object
+  sw_in <- rSOILWAT2::sw_exampleData
+  sw_in@cloud <- xold
+  expect_error(sw_exec(sw_in, quiet = TRUE))
+})
+
+
+
 #--- Maintenance weather ------
 #  Copy "Ex1_weather.rds" to "versioned_weatherData/" (with updated name)
 #  if significant changes occurred.

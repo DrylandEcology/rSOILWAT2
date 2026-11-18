@@ -19,6 +19,8 @@
 #'   * `"use_cloudCoverMonthly"`: flag indicating need for monthly cloud cover
 #'   * `"use_windSpeedMonthly"`: flag indicating need for monthly wind speed
 #'   * `"use_humidityMonthly"`: flag indicating need for monthly humidity
+#'   * `"use_shortWaveRadMonthly"`: flag indicating need for
+#'     monthly shortwave radiation
 #'   * `"dailyInputFlags"`: logical vector indicating which weather variables
 #'     contain at least some values (see [calc_dailyInputFlags()])
 #'
@@ -97,6 +99,8 @@ sw_download_DayMet <- function(longitude, latitude, years) {
 #'   swin@weather@use_cloudCoverMonthly <- mm_dm[["use_cloudCoverMonthly"]]
 #'   swin@weather@use_windSpeedMonthly <- mm_dm[["use_windSpeedMonthly"]]
 #'   swin@weather@use_humidityMonthly <- mm_dm[["use_humidityMonthly"]]
+#'   swin@weather@use_shortWaveRadMonthly <-
+#'     mm_dm[["use_shortWaveRadMonthly"]]
 #'   swin@weather@dailyInputFlags <- mm_dm[["dailyInputFlags"]]
 #'
 #'   # Set mean monthly climate values to missing
@@ -187,6 +191,7 @@ sw_meteo_obtain_DayMet <- function(
     use_cloudCoverMonthly = FALSE, # use radiation instead
     use_windSpeedMonthly = TRUE,
     use_humidityMonthly = FALSE, # use vapor pressure instead
+    use_shortWaveRadMonthly = FALSE, # use daily radiation
     dailyInputFlags = dif
   )
 }
@@ -352,6 +357,7 @@ sw_meteo_obtain_SCAN <- function(
     use_cloudCoverMonthly = TRUE,
     use_windSpeedMonthly = unname(!dif[which(vars_meteo == "windSpeed_mPERs")]),
     use_humidityMonthly = TRUE,
+    use_shortWaveRadMonthly = FALSE, # use monthly cloud cover instead
     dailyInputFlags = dif
   )
 }

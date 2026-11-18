@@ -9,6 +9,7 @@ vars_mm <- c(
   "use_cloudCoverMonthly",
   "use_windSpeedMonthly",
   "use_humidityMonthly",
+  "use_shortWaveRadMonthly",
   "dailyInputFlags"
 )
 

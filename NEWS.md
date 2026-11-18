@@ -5,6 +5,8 @@
 ## New features
 * New seasonal output time step: MAM (season 1), JJA, SON, DJF.
 * Imputation of missing weather by last-observation-carried-forward (`LOCF`).
+* New option to use mean monthly downward surface shortwave radiation
+  instead of daily inputs.
 
 ## Changes to interface
 * The class `"swOUT"` gained a new output time step `"seasonal"`.
@@ -16,6 +18,12 @@
 * The class `"swWeather"` gained a new slot `"isRelHumidInputOverIce"`.
 * The class `"swWeather"` gained a new slot `"use_LOCF"` with
   new methods `swWeather_UseLOCF()`.
+* The class `"swWeather"` gained a new slot `"use_shortWaveRadMonthly"`.
+* The class `"swCloud"` gained a new row `"ShortWR"` (mean monthly
+  downward surface shortwave radiation; units and definition as described
+  by `desc_rsds` of class `"swWeather"`) with new methods `swCloud_ShortWR()`.
+* `sw_meteo_obtain_DayMet()` and `sw_meteo_obtain_SCAN()` return
+  a new element `"use_shortWaveRadMonthly"`.
 * `dbW_generateWeather()` gained a new argument `method` and
   `dbW_imputeWeather()` gained a new argument `method_wg` to select the
   weather generator or last-observation-carried-forward.

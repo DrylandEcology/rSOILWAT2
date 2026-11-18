@@ -612,7 +612,7 @@ test_that("Weather data scaling", {
 
 
 test_that("Weather scaling is applied exactly once", {
-  # Regression test for I-40: weather of a year was finalized (and thus
+  # Regression test: weather of a year was finalized (and thus
   # scaled) again on every visit, e.g., during spin-up
   swin <- rSOILWAT2::sw_exampleData
   yrs <- seq.int(
@@ -676,6 +676,81 @@ test_that("Weather scaling is applied exactly once", {
       info = names(spinupSettings)[[k]]
     )
   }
+})
+
+
+test_that("Mean monthly shortwave radiation", {
+  swin <- rSOILWAT2::sw_exampleData
+
+  #--- Class methods
+  expect_false(swin@weather@use_shortWaveRadMonthly)
+  rsds <- swCloud_ShortWR(swin)
+  expect_length(rsds, 12L)
+  expect_identical(rsds, swCloud_ShortWR(get_swCloud(swin)))
+  expect_identical(unname(rsds), unname(swin@cloud@Cloud["ShortWR", ]))
+
+  swc <- get_swCloud(swin)
+  swCloud_ShortWR(swc) <- 2 * rsds
+  expect_identical(swCloud_ShortWR(swc), 2 * rsds)
+  swCloud_ShortWR(swin) <- 2 * rsds
+  expect_identical(swCloud_ShortWR(swin), 2 * rsds)
+  swCloud_ShortWR(swin) <- rsds
+
+  # Validity: no negative values (but missing values are allowed)
+  expect_error(swCloud_ShortWR(swc) <- -rsds, "ShortWR")
+  swCloud_ShortWR(swc) <- NA_real_
+  expect_true(validObject(swc))
+
+  # Validity: `desc_rsds` is required if monthly radiation is used
+  sww <- get_swWeather(swin)
+  sww@use_shortWaveRadMonthly <- TRUE
+  sww@desc_rsds <- NA_integer_
+  expect_error(validObject(sww), "use_shortWaveRadMonthly")
+
+
+  #--- Simulations
+  ref <- sw_exec(swin, quiet = TRUE)
+
+  # Mean monthly radiation instead of mean monthly cloud cover
+  swin_rsds <- swin
+  swin_rsds@weather@use_shortWaveRadMonthly <- TRUE
+  swin_rsds@weather@desc_rsds <- 0L
+  # Sky cover is not needed if mean monthly shortwave radiation is used
+  swin_rsds@weather@use_cloudCoverMonthly <- FALSE
+  swCloud_SkyCover(swin_rsds)[] <- NA_real_
+
+  res_rsds <- sw_exec(swin_rsds, quiet = TRUE)
+  expect_s4_class(res_rsds, "swOutput")
+  expect_false(isTRUE(all.equal(res_rsds@PET@Day, ref@PET@Day)))
+
+  # Monthly scaling of shortwave radiation applies to mean monthly radiation
+  swin_rsds_scaled <- swin_rsds
+  swWeather_MonScalingParams(swin_rsds_scaled)[, "ShortWR"] <- 0.5
+  res_rsds_scaled <- sw_exec(swin_rsds_scaled, quiet = TRUE)
+  expect_false(
+    isTRUE(all.equal(res_rsds_scaled@PET@Day, res_rsds@PET@Day))
+  )
+
+  # Units/definition of mean monthly radiation (`desc_rsds`) matter
+  swin_rsds_wm2 <- swin_rsds
+  swin_rsds_wm2@weather@desc_rsds <- 1L # flux density [W / m2] over 24 hours
+  # Convert from daily irradiation (MJ per m2) to flux density (W per m2)
+  swCloud_ShortWR(swin_rsds_wm2) <- 1e6 / 86400 * rsds
+  res_rsds_wm2 <- sw_exec(swin_rsds_wm2, quiet = TRUE)
+  expect_equal(res_rsds_wm2@PET@Day, res_rsds@PET@Day, tolerance = 1e-6)
+
+  # Mean monthly radiation must be available if used
+  swin_rsds_missing <- swin_rsds
+  swin_rsds_missing@cloud@Cloud["ShortWR", 6L] <- NA_real_
+  expect_error(sw_exec(swin_rsds_missing, quiet = TRUE))
+
+  # Missing mean monthly radiation is fine if it is not used
+  swin_missing <- swin
+  swCloud_ShortWR(swin_missing)[] <- NA_real_
+  expect_identical(
+    slot(sw_exec(swin_missing, quiet = TRUE), "SWPMATRIC"),
+    slot(ref, "SWPMATRIC")
+  )
 })
 
 

@@ -55,7 +55,8 @@ static char *cSW_WTH_names[] = {
   "dailyInputFlags",
   "correctWeatherValues",
   "isRelHumidInputOverIce",
-  "use_LOCF"
+  "use_LOCF",
+  "use_shortWaveRadMonthly"
 };
 
 
@@ -122,6 +123,7 @@ SEXP onGet_SW_WTH_setup(void) {
         use_weathergenerator, use_weathergenerator_only,
         yr_first,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
+        use_shortWaveRadMonthly,
         desc_rsds,
         isRelHumidInputOverIce,
         use_LOCF,
@@ -158,6 +160,8 @@ SEXP onGet_SW_WTH_setup(void) {
 	LOGICAL_POINTER(use_windSpeedMonthly)[0] = w->use_windSpeedMonthly;
 	PROTECT(use_humidityMonthly = NEW_LOGICAL(1));
 	LOGICAL_POINTER(use_humidityMonthly)[0] = w->use_humidityMonthly;
+	PROTECT(use_shortWaveRadMonthly = NEW_LOGICAL(1));
+	LOGICAL_POINTER(use_shortWaveRadMonthly)[0] = w->use_shortWaveRadMonthly;
 
 	PROTECT(desc_rsds = NEW_INTEGER(1));
 	INTEGER_POINTER(desc_rsds)[0] = w->desc_rsds;
@@ -216,9 +220,10 @@ SEXP onGet_SW_WTH_setup(void) {
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[12]), fixWeatherData);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[13]), isRelHumidInputOverIce);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[14]), use_LOCF);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[15]), use_shortWaveRadMonthly);
 
 
-	UNPROTECT(20);
+	UNPROTECT(21);
 	return SW_WTH;
 }
 
@@ -236,6 +241,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
         use_snow, pct_snowdrift, pct_snowRunoff,
         use_weathergenerator, use_weathergenerator_only,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
+        use_shortWaveRadMonthly,
         desc_rsds,
         isRelHumidInputOverIce,
         use_LOCF,
@@ -307,6 +313,10 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	w->use_windSpeedMonthly = (Bool) *INTEGER(use_windSpeedMonthly);
 	PROTECT(use_humidityMonthly = GET_SLOT(SW_WTH, install(cSW_WTH_names[9])));
 	w->use_humidityMonthly = (Bool) *INTEGER(use_humidityMonthly);
+	PROTECT(use_shortWaveRadMonthly = GET_SLOT(SW_WTH, install(cSW_WTH_names[15])));
+	// missing values (`NA`) are treated as FALSE
+	w->use_shortWaveRadMonthly =
+		(Bool) (LOGICAL(use_shortWaveRadMonthly)[0] == TRUE);
 
 	PROTECT(desc_rsds = GET_SLOT(SW_WTH, install(cSW_WTH_names[10])));
 	tmp_desc_rsds = *INTEGER(desc_rsds); // validated below
@@ -346,25 +356,27 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 		w->use_cloudCoverMonthly,
 		w->use_humidityMonthly,
 		w->use_windSpeedMonthly,
+		w->use_shortWaveRadMonthly,
 		w->dailyInputFlags,
     LogInfo
 	);
 	if (LogInfo->stopRun) {
-		UNPROTECT(14);
+		UNPROTECT(15);
 		return; // Exit function prematurely due to error
 	}
 
 	// Validate `desc_rsds`: required (0, 1, or 2; see `solar_radiation()`)
-	// only if observed shortwave radiation is a daily input
+	// only if observed shortwave radiation is a daily or mean monthly input
 	if (tmp_desc_rsds == NA_INTEGER || tmp_desc_rsds < 0 || tmp_desc_rsds > 2) {
-		if (w->dailyInputFlags[SHORT_WR]) {
+		if (w->dailyInputFlags[SHORT_WR] || w->use_shortWaveRadMonthly) {
 			if (tmp_desc_rsds == NA_INTEGER) {
 				LogError(
 					LogInfo,
 					LOGERROR,
 					"`desc_rsds` is missing but required "
-					"because shortwave radiation is used as input "
-					"(expected 0, 1, or 2)."
+					"because shortwave radiation is used as %s input "
+					"(expected 0, 1, or 2).",
+					w->use_shortWaveRadMonthly ? "mean monthly" : "daily"
 				);
 			} else {
 				LogError(
@@ -375,14 +387,14 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 					tmp_desc_rsds
 				);
 			}
-			UNPROTECT(14);
+			UNPROTECT(15);
 			return; // Exit function prematurely due to error
 		}
 	}
 
 	w->desc_rsds = (unsigned int) tmp_desc_rsds;
 
-	UNPROTECT(14);
+	UNPROTECT(15);
 }
 
 

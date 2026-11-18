@@ -30,6 +30,7 @@
 1            # Mean monthly sky cover
 1            # Mean monthly wind speed
 1            # Mean monthly relative humidity
+0            # Mean monthly downward surface shortwave radiation
 
 
 #--- Flags describing daily weather input files "weath.YYYY":
@@ -59,7 +60,7 @@
 
 
 #--- Daily weather input descriptions
-0			# Description of downward surface shortwave radiation
+0			# Description of downward surface shortwave radiation (daily and mean monthly inputs)
 			#   * 0: `rsds` represents daily global horizontal irradiation [MJ / m2]
 			#   * 1: `rsds` represents flux density [W / m2] for a
 			#        (hypothetical) flat horizon averaged over an entire day (24 hour period)
@@ -84,6 +85,7 @@
 #      i.e., limited to 0-100% unless unscaled rel. Humidity > 100% (supersaturated), which is not increased further
 # ActVP = multiplicative for daily actual vapor pressure; max(0, scale * actual vapor pressure)
 # ShortWR = multiplicative for daily shortwave radiation; max(0, scale * shortwave radiation)
+#           (scaling applies to the mean monthly inputs when mean monthly shortwave radiation is used)
 # Note: Scaling applies to daily values (including those interpolated from mean monthly inputs)
 # Note: Humidity scaling is applied to actual vapor pressure (order: temperature, relative humidity, actual vapor pressure):
 #       scaling of MaxT and MinT changes actual vapor pressure such that relative humidity is held constant;

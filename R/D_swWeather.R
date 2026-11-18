@@ -198,6 +198,18 @@ setMethod(
 #' and `swWeather_UseLOCF<-` turn off the other method
 #' if a method is turned on.
 #'
+#' @section Mean monthly inputs:
+#' Mean monthly values (see [`swCloud-class`]) are used instead of daily
+#' weather inputs if the corresponding flag is turned on:
+#'   * `use_cloudCoverMonthly`: sky cover
+#'   * `use_windSpeedMonthly`: wind speed
+#'   * `use_humidityMonthly`: relative humidity
+#'   * `use_shortWaveRadMonthly`: downward surface shortwave radiation
+#'     (units and definition as described by `desc_rsds`);
+#'     mean monthly shortwave radiation is converted by `SOILWAT2` to
+#'     a daily clearness index which is scaled by
+#'     the monthly scaling parameter `"ShortWR"`
+#'
 #' @seealso \code{\linkS4class{swInputData}}
 #'
 #' @examples
@@ -220,6 +232,7 @@ setClass(
     use_cloudCoverMonthly = "logical",
     use_windSpeedMonthly = "logical",
     use_humidityMonthly = "logical",
+    use_shortWaveRadMonthly = "logical",
     desc_rsds = "integer",
     dailyInputFlags = "logical",
     correctWeatherValues = "logical",
@@ -239,6 +252,7 @@ setClass(
     use_cloudCoverMonthly = NA,
     use_windSpeedMonthly = NA,
     use_humidityMonthly = NA,
+    use_shortWaveRadMonthly = NA,
     desc_rsds = NA_integer_,
     # NOTE: 14 must be
     # equal to rSW2_glovars[["kSOILWAT2"]][["kINT"]][["MAX_INPUT_COLUMNS"]]
@@ -290,18 +304,26 @@ setValidity(
     }
 
     # `desc_rsds` must be 0, 1, or 2 if observed shortwave radiation is used
-    # as input (see `SOILWAT2`'s `solar_radiation()`)
+    # as daily or as mean monthly input
+    # (see `SOILWAT2`'s `solar_radiation()`)
     id_rsds <- which(weather_dataColumns() == "shortWR")
+    has_daily_rsds <- length(object@dailyInputFlags) >= id_rsds &&
+      isTRUE(object@dailyInputFlags[[id_rsds]])
+    has_monthly_rsds <- isTRUE(object@use_shortWaveRadMonthly)
+
     if (
-      length(object@dailyInputFlags) >= id_rsds &&
-        isTRUE(object@dailyInputFlags[[id_rsds]]) &&
+      (has_daily_rsds || has_monthly_rsds) &&
         (length(object@desc_rsds) != 1L ||
           !isTRUE(object@desc_rsds %in% 0L:2L))
     ) {
       msg <- paste(
         "@desc_rsds must be 0, 1, or 2",
         "because shortwave radiation is used as input",
-        "(@dailyInputFlags['shortWR'] is TRUE)."
+        if (has_monthly_rsds) {
+          "(@use_shortWaveRadMonthly is TRUE)."
+        } else {
+          "(@dailyInputFlags['shortWR'] is TRUE)."
+        }
       )
       val <- if (isTRUE(val)) msg else c(val, msg)
     }

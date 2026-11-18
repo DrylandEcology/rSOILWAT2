@@ -1329,6 +1329,7 @@ dbW_generateWeather <- function(
   sw_in@weather@use_cloudCoverMonthly <- FALSE
   sw_in@weather@use_humidityMonthly <- FALSE
   sw_in@weather@use_windSpeedMonthly <- FALSE
+  sw_in@weather@use_shortWaveRadMonthly <- FALSE
 
   # Specify available daily input variables
   # and prescribe Tmax, Tmin, PPT
@@ -2002,6 +2003,7 @@ dbW_fixWeather <- function(
     sw_in@weather@use_cloudCoverMonthly <- FALSE
     sw_in@weather@use_humidityMonthly <- FALSE
     sw_in@weather@use_windSpeedMonthly <- FALSE
+    sw_in@weather@use_shortWaveRadMonthly <- FALSE
     dif0 <- calc_dailyInputFlags(wd0)
     sw_in@weather@dailyInputFlags <- dif0
 

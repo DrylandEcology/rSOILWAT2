@@ -101,6 +101,22 @@ and \verb{swWeather_UseLOCF<-} turn off the other method
 if a method is turned on.
 }
 
+\section{Mean monthly inputs}{
+
+Mean monthly values (see \code{\link[=swCloud-class]{swCloud}}) are used instead of daily
+weather inputs if the corresponding flag is turned on:
+\itemize{
+\item \code{use_cloudCoverMonthly}: sky cover
+\item \code{use_windSpeedMonthly}: wind speed
+\item \code{use_humidityMonthly}: relative humidity
+\item \code{use_shortWaveRadMonthly}: downward surface shortwave radiation
+(units and definition as described by \code{desc_rsds});
+mean monthly shortwave radiation is converted by \code{SOILWAT2} to
+a daily clearness index which is scaled by
+the monthly scaling parameter \code{"ShortWR"}
+}
+}
+
 \examples{
 showClass("swWeather")
 x <- new("swWeather")

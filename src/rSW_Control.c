@@ -107,10 +107,13 @@ void rSW_CTL_obtain_inputs(Bool from_files, SEXP InputData, SEXP weatherList, LO
         return; // Exit function prematurely due to error
     }
 
-    onSet_SW_SKY(GET_SLOT(InputData, install("cloud")));
+    onSet_SW_SKY(GET_SLOT(InputData, install("cloud")), LogInfo);
     #ifdef RSWDEBUG
     if (debug) sw_printf(" > 'climate'");
     #endif
+    if (LogInfo->stopRun) {
+        return; // Exit function prematurely due to error
+    }
 
     if (
       LOGICAL(GET_SLOT(GET_SLOT(InputData, install("weather")), install("use_weathergenerator")))[0]

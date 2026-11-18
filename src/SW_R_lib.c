@@ -986,10 +986,12 @@ SEXP rSW2_readAllWeatherFromDisk(
   SoilWatRun.WeatherIn->use_cloudCoverMonthly = FALSE; // don't interpolate monthly values
   SoilWatRun.WeatherIn->use_windSpeedMonthly = FALSE; // don't interpolate monthly values
   SoilWatRun.WeatherIn->use_humidityMonthly = FALSE; // don't interpolate monthly values
+  SoilWatRun.WeatherIn->use_shortWaveRadMonthly = FALSE; // don't use monthly values
   for (i = 0; i < MAX_MONTHS; i++) {
     SoilWatRun.RunIn.SkyRunIn.cloudcov[i] = SW_MISSING;
     SoilWatRun.RunIn.SkyRunIn.windspeed[i] = SW_MISSING;
     SoilWatRun.RunIn.SkyRunIn.r_humidity[i] = SW_MISSING;
+    SoilWatRun.RunIn.SkyRunIn.shortWaveRad[i] = SW_MISSING;
   }
 
   for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
@@ -1006,6 +1008,7 @@ SEXP rSW2_readAllWeatherFromDisk(
     SoilWatRun.WeatherIn->use_cloudCoverMonthly,
     SoilWatRun.WeatherIn->use_humidityMonthly,
     SoilWatRun.WeatherIn->use_windSpeedMonthly,
+    SoilWatRun.WeatherIn->use_shortWaveRadMonthly,
     SoilWatRun.WeatherIn->dailyInputFlags,
     &local_LogInfo
   );

@@ -224,6 +224,8 @@ You may organize weather data in a variety of ways:
       sw_in@weather@use_cloudCoverMonthly <- mm_dm[["use_cloudCoverMonthly"]]
       sw_in@weather@use_windSpeedMonthly <- mm_dm[["use_windSpeedMonthly"]]
       sw_in@weather@use_humidityMonthly <- mm_dm[["use_humidityMonthly"]]
+      sw_in@weather@use_shortWaveRadMonthly <-
+        mm_dm[["use_shortWaveRadMonthly"]]
       sw_in@weather@dailyInputFlags <- rSOILWAT2::calc_dailyInputFlags(wdata)
 
       has_daymet <- TRUE
@@ -244,6 +246,7 @@ You may organize weather data in a variety of ways:
     sw_in@weather@use_cloudCoverMonthly <- TRUE
     sw_in@weather@use_windSpeedMonthly <- TRUE
     sw_in@weather@use_humidityMonthly <- TRUE
+    sw_in@weather@use_shortWaveRadMonthly <- FALSE
     sw_in@weather@dailyInputFlags <- c(rep(TRUE, 3L), rep(FALSE, 11L))
   }
 ```

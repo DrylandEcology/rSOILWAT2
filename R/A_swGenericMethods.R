@@ -213,8 +213,9 @@ format_timestamp <- function(object) {
 #'       * class [`swOUT-class`]: one new output time step `"seasonal"`
 #'       * class [`swOutput_KEY-class`]: one new output time step `"Season"`
 #'       * class [`swOutput-class`]: one new slot `"sn_nrow"`
-#'       * class [`swWeather-class`]: new slots `"isRelHumidInputOverIce"`
-#'         and `"use_LOCF"`
+#'       * class [`swWeather-class`]: new slots `"isRelHumidInputOverIce"`,
+#'         `"use_LOCF"`, and `"use_shortWaveRadMonthly"`
+#'       * class [`swCloud-class`]: slot `"Cloud"` gained row `"ShortWR"`
 #'   * Changes with `v6.6.0`:
 #'       * class [`swSite-class`]: new slots `"PotSoilEvCoMethod"`,
 #'         `"RootingProfileMethod"`, `"RoughnessLengthGroundSurface"`,
@@ -1348,6 +1349,15 @@ setGeneric(
   function(object) standardGeneric("swCloud_RainEvents")
 )
 
+#' \code{swCloud_ShortWR}
+#' @param object An object of class \code{\linkS4class{swCloud}} or
+#'   \code{\linkS4class{swInputData}}.
+#' @seealso \code{\linkS4class{swCloud}} and \code{\linkS4class{swInputData}}
+setGeneric(
+  "swCloud_ShortWR",
+  function(object) standardGeneric("swCloud_ShortWR")
+)
+
 # Need to define and export this generic method -- otherwise,
 # \code{\link{set_swCloud<-}} doesn't work.
 #' \code{set_swCloud}
@@ -1416,6 +1426,16 @@ setGeneric(
 setGeneric(
   "swCloud_RainEvents<-",
   function(object, value) standardGeneric("swCloud_RainEvents<-")
+)
+
+#' \code{swCloud_ShortWR<-}
+#' @param object An object of class \code{\linkS4class{swCloud}} or
+#'   \code{\linkS4class{swInputData}}.
+#' @param value A value to assign to a specific slot of the \code{object}.
+#' @seealso \code{\linkS4class{swCloud}} and \code{\linkS4class{swInputData}}
+setGeneric(
+  "swCloud_ShortWR<-",
+  function(object, value) standardGeneric("swCloud_ShortWR<-")
 )
 ########################
 

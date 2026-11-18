@@ -81,11 +81,13 @@
 \alias{swCloud_Humidity,swInputData-method}
 \alias{swCloud_SnowDensity,swInputData-method}
 \alias{swCloud_RainEvents,swInputData-method}
+\alias{swCloud_ShortWR,swInputData-method}
 \alias{swCloud_SkyCover<-,swInputData-method}
 \alias{swCloud_WindSpeed<-,swInputData-method}
 \alias{swCloud_Humidity<-,swInputData-method}
 \alias{swCloud_SnowDensity<-,swInputData-method}
 \alias{swCloud_RainEvents<-,swInputData-method}
+\alias{swCloud_ShortWR<-,swInputData-method}
 \alias{get_Markov,swInputData-method}
 \alias{get_swMarkov,swInputData-method}
 \alias{swMarkov_Prob,swInputData-method}
@@ -376,6 +378,8 @@ swInputData(...)
 
 \S4method{swCloud_RainEvents}{swInputData}(object)
 
+\S4method{swCloud_ShortWR}{swInputData}(object)
+
 \S4method{set_swCloud}{swInputData}(object) <- value
 
 \S4method{swCloud_SkyCover}{swInputData}(object) <- value
@@ -387,6 +391,8 @@ swInputData(...)
 \S4method{swCloud_SnowDensity}{swInputData}(object) <- value
 
 \S4method{swCloud_RainEvents}{swInputData}(object) <- value
+
+\S4method{swCloud_ShortWR}{swInputData}(object) <- value
 
 \S4method{get_Markov}{swInputData}(object)
 

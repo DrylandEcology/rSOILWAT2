@@ -1053,6 +1053,14 @@ setMethod(
 
 #' @rdname swInputData-class
 #' @export
+setMethod(
+  "swCloud_ShortWR",
+  signature = "swInputData",
+  function(object) swCloud_ShortWR(object@cloud)
+)
+
+#' @rdname swInputData-class
+#' @export
 setReplaceMethod(
   "set_swCloud",
   signature = "swInputData",
@@ -1113,6 +1121,17 @@ setReplaceMethod(
   signature = "swInputData",
   function(object, value) {
     swCloud_RainEvents(object@cloud) <- value
+    object
+  }
+)
+
+#' @rdname swInputData-class
+#' @export
+setReplaceMethod(
+  "swCloud_ShortWR",
+  signature = "swInputData",
+  function(object, value) {
+    swCloud_ShortWR(object@cloud) <- value
     object
   }
 )
