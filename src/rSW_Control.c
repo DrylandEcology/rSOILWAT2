@@ -20,6 +20,7 @@
 #include "SOILWAT2/include/SW_Carbon.h"  // for `calculate_CO2_multipliers`
 #include "SOILWAT2/include/SW_Control.h"  // for `SW_CTL_read_inputs_from_disk`
 #include "SOILWAT2/include/SW_Files.h"
+#include "SOILWAT2/include/SW_Site.h"  // for `checkSiteParameters`
 #include "SOILWAT2/include/SW_Domain.h"
 
 #include "rSW_Weather.h"
@@ -151,6 +152,13 @@ void rSW_CTL_obtain_inputs(Bool from_files, SEXP InputData, SEXP weatherList, LO
     #ifdef RSWDEBUG
     if (debug) sw_printf(" > 'tr-regions'");
     #endif
+    if (LogInfo->stopRun) {
+        return; // Exit function prematurely due to error
+    }
+
+    // Check site inputs (as `SW_SIT_read()` does if inputs are from files);
+    // requires that onSet_SW_SIT() and onSet_SW_SIT_transp() were called
+    checkSiteParameters(SoilWatRun.SiteIn, LogInfo);
     if (LogInfo->stopRun) {
         return; // Exit function prematurely due to error
     }

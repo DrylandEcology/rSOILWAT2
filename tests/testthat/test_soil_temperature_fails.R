@@ -173,3 +173,47 @@ test_that("Soil temperature error flag is a valid logical value", {
     expect_false(has_soilTemp_failed())
   }
 })
+
+
+#--- Check that invalid soil temperature profiles are rejected ----
+test_that("Invalid soil temperature profiles", {
+  # {deltaX, MaxDepth} in units of [cm]
+  profiles <- list(
+    c(0, 0),
+    c(15, 0),
+    c(0, 990),
+    c(15, -990),
+    c(-15, 990),
+    c(15, 10),
+    c(NA, 990),
+    c(15, NA),
+    c(15, Inf)
+  )
+
+  for (x in profiles) {
+    sw_in <- rSOILWAT2::sw_exampleData
+    stc <- swSite_SoilTemperatureConsts(sw_in)
+    stc[c("deltaX_Param", "MaxDepth")] <- x
+    swSite_SoilTemperatureConsts(sw_in) <- stc
+
+    expect_error(
+      sw_exec(inputData = sw_in, quiet = TRUE),
+      "Invalid soil temperature parameters",
+      info = toString(x)
+    )
+  }
+})
+
+
+#--- Check that other invalid site inputs are rejected ----
+test_that("Invalid site inputs", {
+  sw_in <- rSOILWAT2::sw_exampleData
+  mc <- swSite_ModelCoefficients(sw_in)
+  mc["DailyRunoff"] <- 2
+  swSite_ModelCoefficients(sw_in) <- mc
+
+  expect_error(
+    sw_exec(inputData = sw_in, quiet = TRUE),
+    "Proportion of ponded surface water"
+  )
+})
