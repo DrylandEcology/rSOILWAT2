@@ -285,7 +285,6 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
 
     // For rSOILWAT2, nrow_OUT[OutKey][OutPeriod] does not vary with OutKey
     int rSW2_fixedKey = eSW_NoKey;
-    int tmp_odm = 0;
 
     #ifdef RSWDEBUG
     int debug = 0;
@@ -396,14 +395,14 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
                 );
                 numUnprotects++;
 
-                tmp_odm = OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]] *
-                    (OutDom->ncol_OUT[k] + h);
-                for (l = 0; l < tmp_odm; l++) {
-                    // Initialize to 0:
-                    // allocMatrix does not initialize and
-                    // memset appears to not work on `allocMatrix` objects
-                    REAL(xKEY)[l] = 0.;
-                }
+				SW_OUT_init_outarray(
+					REAL(xKEY),
+					OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]],
+					OutDom->ncol_OUT[k] + h,
+					OutDom->timeSteps[k][i],
+					SoilWatRun.ModelIn->startyr,
+					NA_REAL
+				);
 
                 // list of dimnames
                 PROTECT(xKEY_names = allocVector(VECSXP, 2));

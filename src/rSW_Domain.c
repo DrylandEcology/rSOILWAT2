@@ -72,6 +72,9 @@ void onSet_SW_DOM(SEXP InputData, LOG_INFO* LogInfo) {
     // Temporal information: rSOILWAT2 uses class swYears
     // (SOILWAT2 < v8.5.0 used `SW_MODEL_INPUTS` instead of `SW_DOMAIN`)
     onSet_SW_MDL(GET_SLOT(InputData, install("years")), LogInfo);
+    if (LogInfo->stopRun) {
+        return; // Exit function prematurely due to error
+    }
 
     // Currently not implemented in rSOILWAT2 and
     //   not utilized by SOILWAT2 if RSOILWAT
@@ -83,6 +86,12 @@ void onSet_SW_DOM(SEXP InputData, LOG_INFO* LogInfo) {
 
     // Spinup
     onSet_SW_SPINUP(GET_SLOT(InputData, install("spinup")), LogInfo);
+    if (LogInfo->stopRun) {
+        return; // Exit function prematurely due to error
+    }
+
+    // Check temporal domain and spinup scope (as SOILWAT2's `SW_DOM_read()`)
+    SW_DOM_check_time(&SoilWatDomain, LogInfo);
 }
 
 

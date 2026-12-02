@@ -2,13 +2,15 @@
 test_that("Simulation ends on requested last day of last year", {
   sw_in <- rSOILWAT2::sw_exampleData
 
-  # Last day of daily output
+  # Number of simulated days and last simulated day of daily output
+  # (rows are aligned to the calendar; days that are not output are NA)
   last_day <- function(years, edoey) {
     swYears_EndYear(sw_in) <- years[[2L]]
     swYears_StartYear(sw_in) <- years[[1L]]
     swYears_EDOEY(sw_in) <- edoey
     sw_out <- rSOILWAT2::sw_exec(inputData = sw_in)
     x <- slot(slot(sw_out, "TEMP"), "Day")
+    x <- x[stats::complete.cases(x), , drop = FALSE]
     c(nrow = nrow(x), x[nrow(x), c("Year", "Day")])
   }
 

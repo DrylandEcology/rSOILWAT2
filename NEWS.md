@@ -19,6 +19,16 @@
 * `dbW_generateWeather()` gained a new argument `method` and
   `dbW_imputeWeather()` gained a new argument `method_wg` to select the
   weather generator or last-observation-carried-forward.
+* Output rows are now aligned to the calendar of the simulated years,
+  also if `swYears@FDOFY` > 1 or `swYears@EDOEY` < 365:
+  there is one row for every day, week, month, season (except
+  December-February of the last year), and year. Rows of periods that are
+  not output, i.e., days outside the requested simulation period and
+  incomplete weeks, months, seasons, and years, contain their time values
+  and `NA` for all output variables.
+* It is now an error if `swYears@FDOFY` is not a day of the first year or if
+  spinup is requested and `swSpinup@SpinupScope` exceeds the number of
+  complete simulation years (i.e., after excluding partial first or last years).
 
 ## Bugfix
 * `dbW_imputeWeather()` with `use_wg = TRUE` now also fills in missing values
