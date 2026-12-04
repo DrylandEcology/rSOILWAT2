@@ -134,6 +134,71 @@ static void setGlobal_soiltempError(Bool soiltempError) {
 }
 
 
+/** Warn if LOCF left days outside the output period missing
+
+LOCF imputes at most a limited number of days per year; additional days
+outside the output period (before `StartDoy` of the first year, after
+`EndDoy` of the last year) remain missing (see `generateMissingWeather()`).
+SOILWAT2 simulations fill or do not use them (see `fill_weather_blocks()`),
+but weather-only functions return them as `NA`.
+
+@param[in] allHist Finalized daily weather of all simulation years
+@param[in] method Weather generation method, see `generateMissingWeather()`
+@param[in] startYr First simulation year
+@param[in] endYr Last simulation year
+@param[in] startDoy First output day of the first year (`StartDoy`)
+@param[in] endDoy Last output day of the last year (`EndDoy`)
+@param[out] LogInfo Holds information on warnings and errors
+*/
+static void rSW2_warn_missing_outside_LOCF(
+    SW_WEATHER_HIST *allHist,
+    unsigned int method,
+    TimeInt startYr,
+    TimeInt endYr,
+    TimeInt startDoy,
+    TimeInt endDoy,
+    LOG_INFO *LogInfo
+) {
+    TimeInt doy;
+    TimeInt lastYrIndex = endYr - startYr;
+    TimeInt lastCalDoy = Time_get_lastdoy_y(endYr);
+    unsigned int nMissing = 0;
+
+    if (method != wgLOCF) {
+        return;
+    }
+
+    for (doy = 1; doy < startDoy; doy++) {
+        if (missing(allHist[0].temp_avg[doy - 1])) {
+            nMissing++;
+        }
+    }
+
+    for (doy = endDoy + 1; doy <= lastCalDoy; doy++) {
+        if (missing(allHist[lastYrIndex].temp_avg[doy - 1])) {
+            nMissing++;
+        }
+    }
+
+    if (nMissing > 0) {
+        LogError(
+            LogInfo,
+            LOGWARN,
+            "LOCF: %u days outside the output period "
+            "(before StartDoy %u of %u or after EndDoy %u of %u) "
+            "exceed the limit of imputed days per year and remain missing; "
+            "simulations fill them from a complete year (first year) "
+            "or do not use them (last year).",
+            nMissing,
+            startDoy,
+            startYr,
+            endDoy,
+            endYr
+        );
+    }
+}
+
+
 
 /** Setup and construct global variables for SOILWAT2
 
@@ -306,6 +371,16 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
     if(local_LogInfo.stopRun) {
         goto report;
     }
+
+    rSW2_warn_missing_outside_LOCF(
+        SoilWatRun.RunIn.weathRunAllHist,
+        SoilWatRun.WeatherIn->generateWeatherMethod,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        &local_LogInfo
+    );
 
     // identify domain-wide soil profile information
     // value of hasConsistentSoilLayerDepths does not matter
@@ -801,6 +876,16 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
     if(local_LogInfo.stopRun) {
         goto report;
     }
+
+    rSW2_warn_missing_outside_LOCF(
+        SoilWatRun.RunIn.weathRunAllHist,
+        SoilWatRun.WeatherIn->generateWeatherMethod,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        &local_LogInfo
+    );
 
   // Return processed weather data
   PROTECT(res = onGet_WTH_DATA());

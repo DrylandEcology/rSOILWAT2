@@ -1299,6 +1299,13 @@ dbW_generateWeather <- function(
   sw_in <- rSOILWAT2::sw_exampleData
 
   # Set years
+  # Note: StartDoy (`swYears_FDOFY()`) and EndDoy (`swYears_EDOEY()`) remain
+  # the full years of `sw_exampleData`; i.e., there are no days outside the
+  # output period. If StartDoy > 1 or EndDoy < 365 were ever allowed, then
+  # LOCF could leave days outside the output period missing (`NA`):
+  # `rSW2_processAllWeather()` warns about them (via
+  # `rSW2_warn_missing_outside_LOCF()`, as for `sw_inputDataFromFiles()`);
+  # this warning would need to reach the user (and be documented).
   swYears_EndYear(sw_in) <- max(years)
   swYears_StartYear(sw_in) <- min(years)
 
@@ -1973,6 +1980,14 @@ dbW_fixWeather <- function(
     sw_in <- rSOILWAT2::sw_exampleData
 
     # Set years
+    # Note: StartDoy (`swYears_FDOFY()`) and EndDoy (`swYears_EDOEY()`) remain
+    # the full years of `sw_exampleData`, and weather is not imputed
+    # (neither LOCF nor weather generator). If LOCF and StartDoy > 1 or
+    # EndDoy < 365 were ever used here, then LOCF could leave days outside
+    # the output period missing (`NA`): `rSW2_processAllWeather()` warns
+    # about them (via `rSW2_warn_missing_outside_LOCF()`, as for
+    # `sw_inputDataFromFiles()`), but `suppressWarnings()` below would
+    # hide that warning.
     swYears_EndYear(sw_in) <- new_endYear
     swYears_StartYear(sw_in) <- new_startYear
 

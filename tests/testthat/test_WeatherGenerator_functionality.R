@@ -302,6 +302,66 @@ test_that("LOCF: generate and impute weather", {
 })
 
 
+test_that("LOCF: warn about missing days outside the output period", {
+  x0 <- dbW_weatherData_to_dataframe(
+    readRDS(file.path(dir_test_data, "Ex1_weather.rds"))
+  )
+  x0 <- x0[x0[, "Year"] %in% 1980:1981, , drop = FALSE]
+
+  # Inputs as in `dbW_generateWeather()`, but output starts on day 100
+  sw_in <- rSOILWAT2::sw_exampleData
+  swYears_EndYear(sw_in) <- 1981L
+  swYears_StartYear(sw_in) <- 1980L
+  swYears_FDOFY(sw_in) <- 100L
+  swWeather_UseLOCF(sw_in) <- TRUE
+  sw_in@weather@use_cloudCoverMonthly <- FALSE
+  sw_in@weather@use_humidityMonthly <- FALSE
+  sw_in@weather@use_windSpeedMonthly <- FALSE
+  dif <- calc_dailyInputFlags(x0)
+  dif[weatherGenerator_dataColumns()] <- TRUE
+  sw_in@weather@dailyInputFlags <- dif
+
+  #--- 5 missing days before the output period: 3 imputed, 2 remain missing
+  x <- x0
+  x[10:14, "Tmax_C"] <- NA
+  wd <- dbW_dataframe_to_weatherData(x)
+
+  expect_warning(
+    .Call(C_rSW2_processAllWeather, wd, sw_in),
+    "2 days outside the output period"
+  )
+  res <- dbW_weatherData_to_dataframe(
+    suppressWarnings(
+      .Call(C_rSW2_processAllWeather, wd, sw_in)
+    )
+  )
+  expect_equal(
+    res[10:12, "Tmax_C"],
+    rep(x0[9L, "Tmax_C"], 3L),
+    ignore_attr = TRUE
+  )
+  expect_true(all(is.na(res[13:14, "Tmax_C"])))
+
+  # Observed days after the gap keep their values
+  expect_equal(res[15:99, "Tmax_C"], x0[15:99, "Tmax_C"], ignore_attr = TRUE)
+
+  #--- The same days inside the output period: error
+  swYears_FDOFY(sw_in) <- 1L
+  expect_error(
+    .Call(C_rSW2_processAllWeather, wd, sw_in),
+    "more than 3 days missing"
+  )
+
+  #--- At most 3 missing days before the output period: no warning
+  x <- x0
+  x[10:12, "Tmax_C"] <- NA
+  swYears_FDOFY(sw_in) <- 100L
+  expect_no_warning(
+    .Call(C_rSW2_processAllWeather, dbW_dataframe_to_weatherData(x), sw_in)
+  )
+})
+
+
 test_that("Weather generator (integration tests): compare input/output", {
   skip_if_not(
     isTRUE(as.logical(Sys.getenv("RSOILWAT_INTEGRATIONTESTS", "false")))
