@@ -26,6 +26,7 @@
 
 #include "SOILWAT2/include/SW_Defines.h"
 #include "SOILWAT2/include/SW_Files.h"
+#include "SOILWAT2/include/SW_Model.h"
 #include "SOILWAT2/include/SW_SoilWater.h"
 
 #include "SOILWAT2/include/SW_Site.h"
@@ -752,6 +753,13 @@ void onSet_SW_SIT(SEXP SW_SIT, LOG_INFO* LogInfo) {
 	unprotects += 14;
 	strcpy(si->site_swrc_name, CHAR(STRING_ELT(swrc_flags, 0)));
 	si->site_swrc_type = encode_str2swrc(si->site_swrc_name, LogInfo);
+    if(LogInfo->stopRun) {
+        goto freeMem; // Exit function prematurely due to error
+    }
+
+    SW_MDL_validate_spatial_info(
+        m->latitude, m->elevation, m->slope, m->aspect, LogInfo
+    );
     if(LogInfo->stopRun) {
         goto freeMem; // Exit function prematurely due to error
     }
