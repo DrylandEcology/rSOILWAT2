@@ -86,6 +86,10 @@ sw_out_flags <- function() {
 #'   the respective time step: one row per simulated time step and
 #'   columns for time (\code{Year} and, except for \code{Year},
 #'   the time step within the year) followed by the output variables;
+#'   rows are aligned to the calendar of the simulated years: rows of periods
+#'   that are not output (days outside the simulation period and incomplete
+#'   weeks, months, seasons, or years) contain the time columns and \code{NA}
+#'   for the output variables;
 #'   a 0x0 matrix if the time step is not requested.
 #'
 #'
