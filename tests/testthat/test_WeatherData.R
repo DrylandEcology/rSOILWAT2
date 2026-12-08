@@ -611,6 +611,74 @@ test_that("Weather data scaling", {
 })
 
 
+test_that("Weather scaling is applied exactly once", {
+  # Regression test for I-40: weather of a year was finalized (and thus
+  # scaled) again on every visit, e.g., during spin-up
+  swin <- rSOILWAT2::sw_exampleData
+  yrs <- seq.int(
+    swYears_StartYear(swin),
+    length.out = 3L
+  )
+  swYears_StartYear(swin) <- min(yrs)
+  swYears_EndYear(swin) <- max(yrs)
+
+  wd <- get_WeatherHistory(swin)
+  wd <- wd[as.character(yrs)]
+  raw <- dbW_weatherData_to_dataframe(wd)
+
+  add_tmax <- 2.0
+  add_tmin <- -1.0
+  mult_ppt <- 1.5
+
+  swScaled <- swin
+  mp <- swWeather_MonScalingParams(swScaled)
+  mp[, "MaxT"] <- mp[, "MaxT"] + add_tmax
+  mp[, "MinT"] <- mp[, "MinT"] + add_tmin
+  mp[, "PPT"] <- mp[, "PPT"] * mult_ppt
+  swWeather_MonScalingParams(swScaled) <- mp
+
+  spinupSettings <- list(
+    none = FALSE,
+    spinup = TRUE
+  )
+
+  for (k in seq_along(spinupSettings)) {
+    x <- swScaled
+    if (spinupSettings[[k]]) {
+      # spin-up repeatedly visits the same year(s)
+      swSpinup_SpinupActive(x) <- TRUE
+      swSpinup_SpinupMode(x) <- 2L
+      swSpinup_SpinupScope(x) <- 1L
+      swSpinup_SpinupDuration(x) <- 3L
+    }
+
+    # Weather used by a simulation run
+    res <- sw_exec(
+      inputData = x,
+      weatherList = wd
+    )
+    tmp <- res@TEMP@Day
+    ppt <- res@PRECIP@Day
+
+    expect_equal(
+      tmp[, "max_C"],
+      raw[, "Tmax_C"] + add_tmax,
+      info = names(spinupSettings)[[k]]
+    )
+    expect_equal(
+      tmp[, "min_C"],
+      raw[, "Tmin_C"] + add_tmin,
+      info = names(spinupSettings)[[k]]
+    )
+    expect_equal(
+      ppt[, "ppt"],
+      raw[, "PPT_cm"] * mult_ppt,
+      info = names(spinupSettings)[[k]]
+    )
+  }
+})
+
+
 test_that("Read inputs from files with LOCF imputation of missing weather", {
   # Reading inputs from files also finalizes daily weather (incl. imputation).
   # LOCF starts from "yesterday's" values, which must be missing at the start
