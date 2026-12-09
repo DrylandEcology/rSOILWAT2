@@ -56,6 +56,9 @@
 * The hemisphere is now derived from latitude (as in `SOILWAT2`),
   `swYears@isNorth` is ignored and its methods deprecated, and
   simulations start consistently on `swYears@FDOFY` in both hemispheres.
+* Simulations that estimated vegetation from long-term climate
+  (`swProd2@veg_method` 1) is now estimated once, before the spinup, from
+  weather that is finalized for all instead of the only for the first year.
 
 
 # rSOILWAT2 v6.6.0

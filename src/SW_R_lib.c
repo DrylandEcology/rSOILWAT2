@@ -613,6 +613,24 @@ SEXP sw_start(SEXP inputOptions, SEXP inputData, SEXP weatherList) {
         goto report;
     }
 
+    // prepare simulation once before spin-up and simulation:
+    // draw spin-up years, finalize weather of all years if vegetation
+    // is estimated from climate (veg_method 1), and initialize vegetation
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" prepare simulation ...");
+    #endif
+    SW_CTL_prepare_simulation(
+        &SoilWatDomain,
+        NULL,
+        &SoilWatRun,
+        &SoilWatRun,
+        &local_LogInfo,
+        &local_LogInfo
+    );
+    if(local_LogInfo.stopRun) {
+        goto report;
+    }
+
     // initialize output
     #ifdef RSWDEBUG
     if (debug) sw_printf(" setup output variables ...");
