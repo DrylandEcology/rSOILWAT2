@@ -232,6 +232,136 @@ test_that("Weather generator: generate and impute weather", {
 })
 
 
+test_that("LOCF: generate and impute weather", {
+  x0 <- dbW_weatherData_to_dataframe(
+    readRDS(file.path(dir_test_data, "Ex1_weather.rds"))
+  )
+  x0 <- x0[x0[, "Year"] %in% 1980:1981, , drop = FALSE]
+  expect_false(any(is_missing_weather(x0[, weatherGenerator_dataColumns()])))
+
+  #--- Impute a few missing values
+  x <- x0
+  ids <- c(10L, 11L, 400L) # at most 3 missing days per calendar year
+  x[ids, c("Tmax_C", "Tmin_C", "PPT_cm", "cloudCov_pct")] <- NA
+
+  res1 <- dbW_generateWeather(x, method = "locf", return_weatherDF = TRUE)
+
+  # Missing values are replaced by the last observation (day 9 or 399)
+  for (vn in c("Tmax_C", "Tmin_C", "cloudCov_pct")) {
+    expect_identical(res1[ids, vn], x0[c(9L, 9L, 399L), vn])
+  }
+
+  # Missing precipitation is set to 0
+  expect_identical(res1[ids, "PPT_cm"], rep(0, length(ids)))
+
+  # Observed values remain unchanged
+  vns <- weatherGenerator_dataColumns()
+  expect_equal(res1[-ids, vns], x0[-ids, vns], ignore_attr = TRUE)
+
+  # LOCF is equivalent via `dbW_imputeWeather()` for imputed variables
+  res2 <- dbW_imputeWeather(
+    x,
+    method_wg = "locf",
+    method_after_wg = "none",
+    return_weatherDF = TRUE
+  )
+  vns <- c(vns, "cloudCov_pct")
+  expect_equal(res2[, vns], res1[, vns])
+
+  # `dbW_imputeWeather()` retains observed values of other variables
+  # (whereas `SOILWAT2` re-calculates relative humidity on days with
+  # imputed air temperature from vapor pressure)
+  vno <- setdiff(
+    colnames(x0)[apply(!is_missing_weather(x0), MARGIN = 2L, FUN = any)],
+    c("Year", "DOY", vns)
+  )
+  expect_equal(res2[, vno], x0[, vno], ignore_attr = TRUE)
+
+  # `dbW_imputeWeather()` uses LOCF also if only other variables are missing
+  x <- x0
+  x[50L, "cloudCov_pct"] <- NA
+  res3 <- dbW_imputeWeather(
+    x,
+    method_wg = "locf",
+    method_after_wg = "fail",
+    return_weatherDF = TRUE
+  )
+  expect_identical(res3[50L, "cloudCov_pct"], x0[49L, "cloudCov_pct"])
+
+  #--- LOCF fails if more than 3 days per calendar year are missing
+  x <- x0
+  x[10:13, "Tmax_C"] <- NA
+  expect_error(
+    dbW_generateWeather(x, method = "locf"),
+    "more than 3 days missing"
+  )
+  expect_error(
+    dbW_imputeWeather(x, method_wg = "locf"),
+    "more than 3 days missing"
+  )
+})
+
+
+test_that("LOCF: warn about missing days outside the output period", {
+  x0 <- dbW_weatherData_to_dataframe(
+    readRDS(file.path(dir_test_data, "Ex1_weather.rds"))
+  )
+  x0 <- x0[x0[, "Year"] %in% 1980:1981, , drop = FALSE]
+
+  # Inputs as in `dbW_generateWeather()`, but output starts on day 100
+  sw_in <- rSOILWAT2::sw_exampleData
+  swYears_EndYear(sw_in) <- 1981L
+  swYears_StartYear(sw_in) <- 1980L
+  swYears_FDOFY(sw_in) <- 100L
+  swWeather_UseLOCF(sw_in) <- TRUE
+  sw_in@weather@use_cloudCoverMonthly <- FALSE
+  sw_in@weather@use_humidityMonthly <- FALSE
+  sw_in@weather@use_windSpeedMonthly <- FALSE
+  dif <- calc_dailyInputFlags(x0)
+  dif[weatherGenerator_dataColumns()] <- TRUE
+  sw_in@weather@dailyInputFlags <- dif
+
+  #--- 5 missing days before the output period: 3 imputed, 2 remain missing
+  x <- x0
+  x[10:14, "Tmax_C"] <- NA
+  wd <- dbW_dataframe_to_weatherData(x)
+
+  expect_warning(
+    .Call(C_rSW2_processAllWeather, wd, sw_in),
+    "2 days outside the output period"
+  )
+  res <- dbW_weatherData_to_dataframe(
+    suppressWarnings(
+      .Call(C_rSW2_processAllWeather, wd, sw_in)
+    )
+  )
+  expect_equal(
+    res[10:12, "Tmax_C"],
+    rep(x0[9L, "Tmax_C"], 3L),
+    ignore_attr = TRUE
+  )
+  expect_true(all(is.na(res[13:14, "Tmax_C"])))
+
+  # Observed days after the gap keep their values
+  expect_equal(res[15:99, "Tmax_C"], x0[15:99, "Tmax_C"], ignore_attr = TRUE)
+
+  #--- The same days inside the output period: error
+  swYears_FDOFY(sw_in) <- 1L
+  expect_error(
+    .Call(C_rSW2_processAllWeather, wd, sw_in),
+    "more than 3 days missing"
+  )
+
+  #--- At most 3 missing days before the output period: no warning
+  x <- x0
+  x[10:12, "Tmax_C"] <- NA
+  swYears_FDOFY(sw_in) <- 100L
+  expect_no_warning(
+    .Call(C_rSW2_processAllWeather, dbW_dataframe_to_weatherData(x), sw_in)
+  )
+})
+
+
 test_that("Weather generator (integration tests): compare input/output", {
   skip_if_not(
     isTRUE(as.logical(Sys.getenv("RSOILWAT_INTEGRATIONTESTS", "false")))

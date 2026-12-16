@@ -1,4 +1,8 @@
 #------ Input file for mean monthly atmospheric parameters
+# Note: Sky cover, wind speed, relative humidity, and shortwave radiation are
+#       used (and validated) only if the corresponding mean monthly flag in
+#       weathsetup.in is turned on; otherwise, values may be `NAN`.
+#       Snow density and number of precipitation events are always used.
 
 # Jan	Feb	Mar	Apr	May	Jun	Jul	Aug	Sep	Oct	Nov	Dec
 
@@ -16,3 +20,7 @@
 
 # Number of precipitation events per day
 1.0	1.0	1.0	1.0	1.0	1.0	1.0	1.0	1.0	1.0	1.0	1.0
+
+# Downward surface shortwave radiation
+# (units and definition see `Description of downward surface shortwave radiation` in weathsetup.in)
+5.5	8.3	11.9	16.8	21.4	24.6	25.5	22.9	17.6	11.8	6.9	5.3

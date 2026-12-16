@@ -14,7 +14,7 @@ nDimS     1                     # Number of sites (used if "s")
 
 StartYear 1980                  # First (Gregorian) calendar year of simulation
 EndYear   2010                  # Last (Gregorian) calendar year of simulation
-StartDoy  1                     # First day of first year (values other than 1 are not (fully) supported)
+StartDoy  1                     # First day of first year; output starts on this day (only complete weeks, months, seasons, and years are output)
 EndDoy    365                   # Last day of last year (365 is equivalent to 366)
 
 # Bounding box information
@@ -30,10 +30,15 @@ ymax_bbox 39.59
 SpatialTolerance 1e-6            # Tolerance used to identify matching domain space
 
 # Spinup
+# Spinup samples complete simulation years, i.e., a start date later than Jan 1
+# and an end date before Dec 31 make the first and last year incomplete.
+# Spinup continues into the first year for days 1 through StartDoy - 1.
+# Spinup does not produce output.
 SpinupMode       1               # Mode ( 1: repeated random resample; 2: sequence of m years ), default = 1
-SpinupScope      1               # Scope ( N ): use first N years of simulation, default = 1
+SpinupScope      1               # Scope ( N ): use first N complete years of simulation, default = 1
 SpinupDuration   0               # Duration ( M ): sample M years of the first N years (no spinup: M = 0), default = 0
 SpinupSeed       11              # Seed for randomly generating years for mode 1, default = 11
 
 # Simulation Maxes
-MaxSimErrors     10              # Maximum number of simulation errors within a single rank before the program shutdown (only active when using mode SWMPI)
+MaxPercSimErrors     50.0        # Stop early once this percentage of active sites has failed (nc- and mpi-mode only)
+                                 # 0 = stop at the first failed site, 100 = stop once all sites failed, default = 50

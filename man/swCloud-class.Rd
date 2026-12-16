@@ -10,12 +10,14 @@
 \alias{swCloud_Humidity,swCloud-method}
 \alias{swCloud_SnowDensity,swCloud-method}
 \alias{swCloud_RainEvents,swCloud-method}
+\alias{swCloud_ShortWR,swCloud-method}
 \alias{set_swCloud<-,swCloud-method}
 \alias{swCloud_SkyCover<-,swCloud-method}
 \alias{swCloud_WindSpeed<-,swCloud-method}
 \alias{swCloud_Humidity<-,swCloud-method}
 \alias{swCloud_SnowDensity<-,swCloud-method}
 \alias{swCloud_RainEvents<-,swCloud-method}
+\alias{swCloud_ShortWR<-,swCloud-method}
 \title{Class \code{"swCloud"}}
 \usage{
 swCloud(...)
@@ -32,6 +34,8 @@ swCloud(...)
 
 \S4method{swCloud_RainEvents}{swCloud}(object)
 
+\S4method{swCloud_ShortWR}{swCloud}(object)
+
 \S4method{set_swCloud}{swCloud}(object) <- value
 
 \S4method{swCloud_SkyCover}{swCloud}(object) <- value
@@ -43,6 +47,8 @@ swCloud(...)
 \S4method{swCloud_SnowDensity}{swCloud}(object) <- value
 
 \S4method{swCloud_RainEvents}{swCloud}(object) <- value
+
+\S4method{swCloud_ShortWR}{swCloud}(object) <- value
 }
 \arguments{
 \item{...}{Arguments to the helper constructor function.
@@ -60,8 +66,29 @@ If dots are missing, then corresponding values of
 }
 \description{
 The methods listed below work on this class and the proper slot of the class
-  \code{\linkS4class{swInputData}}.
+\code{\linkS4class{swInputData}}.
 }
+\section{Details}{
+
+Slot \code{"Cloud"} is a matrix with 12 columns (months) and
+six rows of mean monthly values:
+\itemize{
+\item \code{"SkyCoverPCT"}: sky cover (percent)
+\item \code{"WindSpeed_m/s"}: wind speed (m s-1)
+\item \code{"HumidityPCT"}: relative humidity (percent)
+\item \code{"SnowDensity_kg/m^3"}: snow density (kg m-3)
+\item \code{"RainEvents_per_day"}: number of precipitation events per day
+\item \code{"ShortWR"}: downward surface shortwave radiation
+(units and definition as described by slot \code{"desc_rsds"} of
+\code{\link[=swWeather-class]{swWeather}})
+}
+
+Sky cover, wind speed, relative humidity, and shortwave radiation are used
+(and validated by \code{SOILWAT2}) only if the corresponding mean monthly flag
+of \code{\link[=swWeather-class]{swWeather}} is turned on
+(e.g., slot \code{"use_shortWaveRadMonthly"}); otherwise, values may be missing.
+}
+
 \examples{
 showClass("swCloud")
 x <- new("swCloud")

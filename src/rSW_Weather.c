@@ -53,7 +53,10 @@ static char *cSW_WTH_names[] = {
   "use_humidityMonthly",
   "desc_rsds",
   "dailyInputFlags",
-  "correctWeatherValues"
+  "correctWeatherValues",
+  "isRelHumidInputOverIce",
+  "use_LOCF",
+  "use_shortWaveRadMonthly"
 };
 
 
@@ -74,6 +77,7 @@ static void rSW2_setAllWeather(
   Bool use_windSpeedMonthly,
   Bool *dailyInputFlags,
   Bool *fixWeatherData,
+  Bool isRelHumidInputOverIce,
   double *cloudcov,
   double *windspeed,
   double *r_humidity,
@@ -109,7 +113,7 @@ SEXP onGet_SW_WTH_setup(void) {
 	int i;
 	const int nitems = 8;
 	double *p_MonthlyValues;
-	SW_WEATHER_INPUTS *w = &SoilWatRun.WeatherIn;
+	SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 
 	SEXP swWeather;
 	SEXP SW_WTH;
@@ -119,7 +123,10 @@ SEXP onGet_SW_WTH_setup(void) {
         use_weathergenerator, use_weathergenerator_only,
         yr_first,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
+        use_shortWaveRadMonthly,
         desc_rsds,
+        isRelHumidInputOverIce,
+        use_LOCF,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams, MonthlyScalingParams_names, MonthlyScalingParams_names_x, MonthlyScalingParams_names_y;
@@ -137,7 +144,8 @@ SEXP onGet_SW_WTH_setup(void) {
 	PROTECT(pct_snowRunoff = NEW_NUMERIC(1));
 	REAL(pct_snowRunoff)[0] = w->pct_snowRunoff;
 	PROTECT(use_weathergenerator = NEW_LOGICAL(1));
-	LOGICAL_POINTER(use_weathergenerator)[0] = w->generateWeatherMethod == 2;
+	LOGICAL_POINTER(use_weathergenerator)[0] =
+		w->generateWeatherMethod == wgMKV;
 	PROTECT(use_weathergenerator_only = NEW_LOGICAL(1));
 	LOGICAL_POINTER(use_weathergenerator_only)[0] = w->use_weathergenerator_only;
 	PROTECT(yr_first = NEW_INTEGER(1));
@@ -152,9 +160,17 @@ SEXP onGet_SW_WTH_setup(void) {
 	LOGICAL_POINTER(use_windSpeedMonthly)[0] = w->use_windSpeedMonthly;
 	PROTECT(use_humidityMonthly = NEW_LOGICAL(1));
 	LOGICAL_POINTER(use_humidityMonthly)[0] = w->use_humidityMonthly;
+	PROTECT(use_shortWaveRadMonthly = NEW_LOGICAL(1));
+	LOGICAL_POINTER(use_shortWaveRadMonthly)[0] = w->use_shortWaveRadMonthly;
 
 	PROTECT(desc_rsds = NEW_INTEGER(1));
 	INTEGER_POINTER(desc_rsds)[0] = w->desc_rsds;
+
+	PROTECT(isRelHumidInputOverIce = NEW_LOGICAL(1));
+	LOGICAL_POINTER(isRelHumidInputOverIce)[0] = w->isRelHumidInputOverIce;
+
+	PROTECT(use_LOCF = NEW_LOGICAL(1));
+	LOGICAL_POINTER(use_LOCF)[0] = w->generateWeatherMethod == wgLOCF;
 
 	PROTECT(dailyInputFlags = allocVector(LGLSXP, MAX_INPUT_COLUMNS));
 	for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
@@ -202,9 +218,12 @@ SEXP onGet_SW_WTH_setup(void) {
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[10]), desc_rsds);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[11]), dailyInputFlags);
 	SET_SLOT(SW_WTH, install(cSW_WTH_names[12]), fixWeatherData);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[13]), isRelHumidInputOverIce);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[14]), use_LOCF);
+	SET_SLOT(SW_WTH, install(cSW_WTH_names[15]), use_shortWaveRadMonthly);
 
 
-	UNPROTECT(18);
+	UNPROTECT(21);
 	return SW_WTH;
 }
 
@@ -216,13 +235,16 @@ SEXP onGet_SW_WTH_setup(void) {
   Called by `rSW_CTL_obtain_inputs()` if `from_files` is `FALSE`.
 */
 void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
-	int i;
-	SW_WEATHER_INPUTS *w = &SoilWatRun.WeatherIn;
+	int i, tmp_desc_rsds;
+	SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 	SEXP
         use_snow, pct_snowdrift, pct_snowRunoff,
         use_weathergenerator, use_weathergenerator_only,
         use_cloudCoverMonthly, use_windSpeedMonthly, use_humidityMonthly,
+        use_shortWaveRadMonthly,
         desc_rsds,
+        isRelHumidInputOverIce,
+        use_LOCF,
         dailyInputFlags;
     SEXP fixWeatherData;
 	SEXP MonthlyScalingParams;
@@ -232,7 +254,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 
 
     // Copy weather prefix from PathInfo to Weather within `SoilWatRun`
-    strcpy(SoilWatRun.WeatherIn.name_prefix, SoilWatDomain.SW_PathInputs.txtWeatherPrefix);
+    strcpy(SoilWatRun.WeatherIn->name_prefix, SoilWatDomain.SW_PathInputs.txtWeatherPrefix);
 
 	PROTECT(MonthlyScalingParams = GET_SLOT(SW_WTH, install(cSW_WTH_names[0])));
 	p_MonthlyValues = REAL(MonthlyScalingParams);
@@ -254,12 +276,26 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	PROTECT(pct_snowRunoff = GET_SLOT(SW_WTH, install(cSW_WTH_names[3])));
 	w->pct_snowRunoff = *REAL(pct_snowRunoff);
 
+	// Method to generate (missing) weather (see `weathsetup.in`):
+	// weather generator (if `use_weathergenerator` or
+	// `use_weathergenerator_only`), else LOCF (if `use_LOCF`),
+	// else historical data only; missing values (`NA`) are treated as FALSE
 	PROTECT(use_weathergenerator = GET_SLOT(SW_WTH, install(cSW_WTH_names[4])));
-	w->generateWeatherMethod = *INTEGER(use_weathergenerator) ? 2 : 0;
 	PROTECT(use_weathergenerator_only = GET_SLOT(SW_WTH, install(cSW_WTH_names[5])));
-	w->use_weathergenerator_only = (Bool) *INTEGER(use_weathergenerator_only);
-	if (w->use_weathergenerator_only) {
-		w->generateWeatherMethod = 2;
+	PROTECT(use_LOCF = GET_SLOT(SW_WTH, install(cSW_WTH_names[14])));
+
+	w->use_weathergenerator_only =
+		(Bool) (LOGICAL(use_weathergenerator_only)[0] == TRUE);
+
+	if (
+		w->use_weathergenerator_only ||
+		LOGICAL(use_weathergenerator)[0] == TRUE
+	) {
+		w->generateWeatherMethod = wgMKV;
+	} else if (LOGICAL(use_LOCF)[0] == TRUE) {
+		w->generateWeatherMethod = wgLOCF;
+	} else {
+		w->generateWeatherMethod = wgHist;
 	}
 
 	/* `SW_weather.yr` was removed from SOILWAT2:
@@ -277,9 +313,16 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 	w->use_windSpeedMonthly = (Bool) *INTEGER(use_windSpeedMonthly);
 	PROTECT(use_humidityMonthly = GET_SLOT(SW_WTH, install(cSW_WTH_names[9])));
 	w->use_humidityMonthly = (Bool) *INTEGER(use_humidityMonthly);
+	PROTECT(use_shortWaveRadMonthly = GET_SLOT(SW_WTH, install(cSW_WTH_names[15])));
+	// missing values (`NA`) are treated as FALSE
+	w->use_shortWaveRadMonthly =
+		(Bool) (LOGICAL(use_shortWaveRadMonthly)[0] == TRUE);
 
 	PROTECT(desc_rsds = GET_SLOT(SW_WTH, install(cSW_WTH_names[10])));
-	w->desc_rsds = (unsigned int) *INTEGER(desc_rsds);
+	tmp_desc_rsds = *INTEGER(desc_rsds); // validated below
+
+	PROTECT(isRelHumidInputOverIce = GET_SLOT(SW_WTH, install(cSW_WTH_names[13])));
+	w->isRelHumidInputOverIce = (Bool) *LOGICAL(isRelHumidInputOverIce);
 
 	PROTECT(dailyInputFlags = GET_SLOT(SW_WTH, install(cSW_WTH_names[11])));
 	p_dailyInputFlags = INTEGER(dailyInputFlags);
@@ -313,11 +356,45 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
 		w->use_cloudCoverMonthly,
 		w->use_humidityMonthly,
 		w->use_windSpeedMonthly,
+		w->use_shortWaveRadMonthly,
 		w->dailyInputFlags,
     LogInfo
 	);
+	if (LogInfo->stopRun) {
+		UNPROTECT(15);
+		return; // Exit function prematurely due to error
+	}
 
-	UNPROTECT(12);
+	// Validate `desc_rsds`: required (0, 1, or 2; see `solar_radiation()`)
+	// only if observed shortwave radiation is a daily or mean monthly input
+	if (tmp_desc_rsds == NA_INTEGER || tmp_desc_rsds < 0 || tmp_desc_rsds > 2) {
+		if (w->dailyInputFlags[SHORT_WR] || w->use_shortWaveRadMonthly) {
+			if (tmp_desc_rsds == NA_INTEGER) {
+				LogError(
+					LogInfo,
+					LOGERROR,
+					"`desc_rsds` is missing but required "
+					"because shortwave radiation is used as %s input "
+					"(expected 0, 1, or 2).",
+					w->use_shortWaveRadMonthly ? "mean monthly" : "daily"
+				);
+			} else {
+				LogError(
+					LogInfo,
+					LOGERROR,
+					"`desc_rsds` has an unrecognized value (%d); "
+					"expected 0, 1, or 2.",
+					tmp_desc_rsds
+				);
+			}
+			UNPROTECT(15);
+			return; // Exit function prematurely due to error
+		}
+	}
+
+	w->desc_rsds = (unsigned int) tmp_desc_rsds;
+
+	UNPROTECT(15);
 }
 
 
@@ -328,7 +405,7 @@ void onSet_SW_WTH_setup(SEXP SW_WTH, LOG_INFO* LogInfo) {
   Called by `onGetInputDataFromFiles()`
 */
 SEXP onGet_WTH_DATA(void) {
-	SW_WEATHER_INPUTS *w = &SoilWatRun.WeatherIn;
+	SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 	TimeInt year, yearIndex;
 	SEXP WTH_DATA, WTH_DATA_names;
 	char cYear[5];
@@ -380,7 +457,7 @@ SEXP onGet_WTH_DATA_YEAR(TimeInt year) {
 		"shortWR"
 	};
 	double *p_Year;
-	SW_WEATHER_INPUTS *w = &SoilWatRun.WeatherIn;
+	SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 	SW_WEATHER_HIST *allHist = SoilWatRun.RunIn.weathRunAllHist;
 
 	days = Time_get_lastdoy_y(year);
@@ -443,7 +520,7 @@ SEXP onGet_WTH_DATA_YEAR(TimeInt year) {
 
   Called by `rSW_CTL_obtain_inputs()` if `from_files` is `FALSE`.
 
-  @note Elements `endyr` and `startyr` of `SW_Model` must be set/updated
+  @note Elements `endyr` and `startyr` of `SW_Domain` must be set/updated
     via `onSet_SW_MDL()` before this function is called.
 
   @note `SW_Weather` (via `onSet_SW_WTH_setup()`) and
@@ -455,8 +532,7 @@ SEXP onGet_WTH_DATA_YEAR(TimeInt year) {
     from specific humidity.
 */
 void onSet_WTH_DATA(SEXP weatherList, LOG_INFO* LogInfo) {
-  SW_WEATHER_INPUTS *w = &SoilWatRun.WeatherIn;
-  SW_MODEL_INPUTS *m = &SoilWatRun.ModelIn;
+  SW_WEATHER_INPUTS *w = SoilWatRun.WeatherIn;
 
   // Deallocate (previous, if any) `allHist`
   // (using value of `SW_Weather.n_years` previously used to allocate)
@@ -464,8 +540,8 @@ void onSet_WTH_DATA(SEXP weatherList, LOG_INFO* LogInfo) {
   deallocateAllWeather(&SoilWatRun.RunIn.weathRunAllHist);
 
   // Update number of years and first calendar year represented
-  w->n_years = m->endyr - m->startyr + 1;
-  w->startYear = m->startyr;
+  w->n_years = SoilWatDomain.endyr - SoilWatDomain.startyr + 1;
+  w->startYear = SoilWatDomain.startyr;
 
   // Allocate new `allHist` (based on current `SW_Weather.n_years`)
   SW_WTH_allocateAllWeather(
@@ -491,6 +567,7 @@ void onSet_WTH_DATA(SEXP weatherList, LOG_INFO* LogInfo) {
     w->use_windSpeedMonthly,
     w->dailyInputFlags,
     w->fixWeatherData,
+    w->isRelHumidInputOverIce,
     SoilWatRun.RunIn.SkyRunIn.cloudcov,
     SoilWatRun.RunIn.SkyRunIn.windspeed,
     SoilWatRun.RunIn.SkyRunIn.r_humidity,
@@ -513,6 +590,7 @@ static void rSW2_setAllWeather(
   Bool use_windSpeedMonthly,
   Bool *dailyInputFlags,
   Bool *fixWeatherData,
+  Bool isRelHumidInputOverIce,
   double *cloudcov,
   double *windspeed,
   double *r_humidity,
@@ -521,6 +599,10 @@ static void rSW2_setAllWeather(
 ) {
     unsigned int yearIndex, year;
     double ***tempWeatherHist = NULL;
+    TimeInt days_in_month[MAX_MONTHS];
+    TimeInt cum_monthdays[MAX_MONTHS];
+
+    Time_init_model(days_in_month);
 
     allocate_temp_weather(n_years, 1, &tempWeatherHist, LogInfo);
     if (LogInfo->stopRun) {
@@ -529,7 +611,6 @@ static void rSW2_setAllWeather(
 
     /* Interpolation is to be in base0 in `interpolate_monthlyValues()` */
     Bool interpAsBase1 = swFALSE;
-    SW_MODEL_SIM *m = &SoilWatRun.ModelSim;
 
     for(yearIndex = 0; yearIndex < n_years; yearIndex++) {
         year = yearIndex + startYear;
@@ -539,23 +620,23 @@ static void rSW2_setAllWeather(
 
         // Update yearly day/month information needed when interpolating
         // cloud cover, wind speed, and relative humidity if necessary
-        Time_new_year(year, m->days_in_month, m->cum_monthdays);
+        Time_new_year(year, days_in_month, cum_monthdays);
 
         if(use_cloudCoverMonthly) {
             interpolate_monthlyValues(cloudcov, interpAsBase1,
-                    m->cum_monthdays, m->days_in_month,
+                    cum_monthdays, days_in_month,
                     allHist[yearIndex].cloudcov_daily);
         }
 
         if(use_humidityMonthly) {
             interpolate_monthlyValues(r_humidity, interpAsBase1,
-                    m->cum_monthdays, m->days_in_month,
+                    cum_monthdays, days_in_month,
                     allHist[yearIndex].r_humidity_daily);
         }
 
         if(use_windSpeedMonthly) {
             interpolate_monthlyValues(windspeed, interpAsBase1,
-                    m->cum_monthdays, m->days_in_month,
+                    cum_monthdays, days_in_month,
                     allHist[yearIndex].windspeed_daily);
         }
 
@@ -582,6 +663,7 @@ static void rSW2_setAllWeather(
             n_years,
             dailyInputFlags,
             fixWeatherData,
+            isRelHumidInputOverIce,
             tempWeatherHist,
             elevation,
             0,
@@ -761,6 +843,7 @@ SEXP rSW2_calc_SiteClimate(SEXP weatherList, SEXP yearStart, SEXP yearEnd,
       FALSE, // use_humidityMonthly,
       dailyInputFlags,
       fixWeatherData,
+      swFALSE, // isRelHumidInputOverIce: relative humidity is not used
       cloudcov,
       windspeed,
       r_humidity,
@@ -864,7 +947,7 @@ SEXP rSW2_calc_SiteClimate(SEXP weatherList, SEXP yearStart, SEXP yearEnd,
         deallocateAllWeather(&allHist);
 
         sw_write_warnings("(rWeather) ", &local_LogInfo);
-        sw_fail_on_error(&local_LogInfo);
+        sw_fail_on_error(rSW2_rank, &local_LogInfo);
     }
 
     return res;

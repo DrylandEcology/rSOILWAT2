@@ -11,6 +11,7 @@
 ^\.Rproj\.user$
 ^cran-comments\.md$
 ^NEWS\.md$
+^Rplots\.pdf$
 inst/extdata/example1/Input_nc
 ^tests/
 tests/rSOILWAT_IntegrationTestOutput*

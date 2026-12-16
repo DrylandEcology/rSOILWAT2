@@ -262,7 +262,8 @@ test_that("Derived output: soil/surface temperature", {
 
 
 test_that("Derived output: soil moisture", {
-  timesteps <- c("Day", "Week", "Month", "Year")
+  timesteps <- c("Day", "Week", "Month", "Season", "Year")
+  reqOPs <- seq_len(rSW2_glovars[["kSOILWAT2"]][["kINT"]][["SW_OUTNPERIODS"]])
   types <- c(
     sw_swcbulk = "swc",
     sw_vwcbulk = "vwc_bulk",
@@ -270,13 +271,14 @@ test_that("Derived output: soil moisture", {
   )
 
   sw_in <- rSOILWAT2::sw_exampleData
+  # Turn output on for all time steps
+  rSOILWAT2::swOUT_TimeStepsForEveryKey(sw_in) <- reqOPs - 1L
   n_soillayers <- nrow(swSoils_Layers(sw_in))
   widths_cm <- diff(c(0., swSoils_Layers(sw_in)[, "depth_cm"]))
   fcoarse <- swSoils_Layers(sw_in)[, "gravel_content"]
 
   # Loop over `keep_time`
   for (kt in c(TRUE, FALSE)) {
-
     # Loop over time steps
     for (tp in timesteps) {
       #--- Requested soil moisture directly available
@@ -376,6 +378,45 @@ test_that("Derived output: soil moisture", {
           )
         )
       }
+    }
+  }
+})
+
+
+test_that("Derived output: calendar-aligned rows with NA", {
+  sw_in <- rSOILWAT2::sw_exampleData
+
+  # Partial first year: periods before the first day are not output
+  swYears_StartYear(sw_in) <- 2009L
+  swYears_EndYear(sw_in) <- 2010L
+  swYears_FDOFY(sw_in) <- 100L
+
+  sw_out <- sw_exec(inputData = sw_in)
+
+  # (example output does not include seasons)
+  for (tp in c("Day", "Week", "Month", "Year")) {
+    nr <- nrow_output(sw_out, tp)
+    icols <- time_columns(tp)
+
+    tran <- get_transpiration(sw_out, timestep = tp, keep_time = TRUE)
+    evap <- get_evaporation(sw_out, timestep = tp, keep_time = TRUE)
+    stemp <- get_soiltemp(
+      sw_out,
+      timestep = tp,
+      levels = "avg",
+      keep_time = TRUE
+    )
+    swc <- get_soilmoisture(sw_out, timestep = tp, keep_time = TRUE)
+
+    for (res in list(tran, evap, stemp[["avg"]], swc)) {
+      # one row per period, time columns always present
+      expect_identical(nrow(res), nr, info = tp)
+      expect_false(anyNA(res[, icols]), info = tp)
+
+      # first period is not output: NA values, and later rows have values
+      vals <- res[, -icols, drop = FALSE]
+      expect_true(all(is.na(vals[1L, ])), info = tp)
+      expect_true(any(stats::complete.cases(vals)), info = tp)
     }
   }
 })

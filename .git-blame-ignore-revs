@@ -1,0 +1,5 @@
+# Commits to skip in `git blame` (GitHub uses this file automatically).
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Convert CRLF line endings to LF
+70fc3c634b5341629fbc4035ba3ea77bcd202b23

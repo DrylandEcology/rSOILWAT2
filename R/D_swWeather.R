@@ -181,6 +181,35 @@ setMethod(
 #'  \code{rSOILWAT2::sw_exampleData}
 #'  (i.e., the \pkg{SOILWAT2} "testing" defaults) are copied.
 #'
+#' @section Imputation of missing weather:
+#' The method to impute missing daily weather values corresponds to
+#' the option of `SOILWAT2` input file `"weathsetup.in"`:
+#'   * use historical data only (option 0): all of `use_weathergenerator`,
+#'     `use_weathergenerator_only`, and `use_LOCF` are `FALSE`
+#'   * weather generator for missing values (option 1):
+#'     `use_weathergenerator` is `TRUE`
+#'   * weather generator for all weather (option 2):
+#'     `use_weathergenerator` and `use_weathergenerator_only` are `TRUE`
+#'   * last-observation-carried-forward `"LOCF"` for missing values
+#'     (option 3; missing precipitation is set to 0): `use_LOCF` is `TRUE`
+#'
+#' The weather generator and `LOCF` are mutually exclusive;
+#' replacement methods `swWeather_UseMarkov<-`, `swWeather_UseMarkovOnly<-`,
+#' and `swWeather_UseLOCF<-` turn off the other method
+#' if a method is turned on.
+#'
+#' @section Mean monthly inputs:
+#' Mean monthly values (see [`swCloud-class`]) are used instead of daily
+#' weather inputs if the corresponding flag is turned on:
+#'   * `use_cloudCoverMonthly`: sky cover
+#'   * `use_windSpeedMonthly`: wind speed
+#'   * `use_humidityMonthly`: relative humidity
+#'   * `use_shortWaveRadMonthly`: downward surface shortwave radiation
+#'     (units and definition as described by `desc_rsds`);
+#'     mean monthly shortwave radiation is converted by `SOILWAT2` to
+#'     a daily clearness index which is scaled by
+#'     the monthly scaling parameter `"ShortWR"`
+#'
 #' @seealso \code{\linkS4class{swInputData}}
 #'
 #' @examples
@@ -188,6 +217,7 @@ setMethod(
 #' x <- new("swWeather")
 #' x <- swWeather()
 #'
+#' @md
 #' @name swWeather-class
 #' @export
 setClass(
@@ -202,9 +232,12 @@ setClass(
     use_cloudCoverMonthly = "logical",
     use_windSpeedMonthly = "logical",
     use_humidityMonthly = "logical",
+    use_shortWaveRadMonthly = "logical",
     desc_rsds = "integer",
     dailyInputFlags = "logical",
-    correctWeatherValues = "logical"
+    correctWeatherValues = "logical",
+    isRelHumidInputOverIce = "logical",
+    use_LOCF = "logical"
   ),
   # TODO: this class should not contain `swMonthlyScalingParams` but
   # instead be a composition, i.e., have a slot of that class
@@ -219,13 +252,16 @@ setClass(
     use_cloudCoverMonthly = NA,
     use_windSpeedMonthly = NA,
     use_humidityMonthly = NA,
+    use_shortWaveRadMonthly = NA,
     desc_rsds = NA_integer_,
     # NOTE: 14 must be
     # equal to rSW2_glovars[["kSOILWAT2"]][["kINT"]][["MAX_INPUT_COLUMNS"]]
     dailyInputFlags = rep(NA, 14L),
     # NOTE: 3 must be
     # equal to rSW2_glovars[["kSOILWAT2"]][["kINT"]][["NFIXWEATHER"]]
-    correctWeatherValues = rep(NA, 3L)
+    correctWeatherValues = rep(NA, 3L),
+    isRelHumidInputOverIce = NA,
+    use_LOCF = NA
   )
 )
 
@@ -253,6 +289,43 @@ setValidity(
         )
         val <- if (isTRUE(val)) msg else c(val, msg)
       }
+    }
+
+    if (
+      isTRUE(object@use_LOCF) &&
+        (isTRUE(object@use_weathergenerator) ||
+          isTRUE(object@use_weathergenerator_only))
+    ) {
+      msg <- paste(
+        "@use_LOCF and @use_weathergenerator (or @use_weathergenerator_only)",
+        "cannot both be TRUE."
+      )
+      val <- if (isTRUE(val)) msg else c(val, msg)
+    }
+
+    # `desc_rsds` must be 0, 1, or 2 if observed shortwave radiation is used
+    # as daily or as mean monthly input
+    # (see `SOILWAT2`'s `solar_radiation()`)
+    id_rsds <- which(weather_dataColumns() == "shortWR")
+    has_daily_rsds <- length(object@dailyInputFlags) >= id_rsds &&
+      isTRUE(object@dailyInputFlags[[id_rsds]])
+    has_monthly_rsds <- isTRUE(object@use_shortWaveRadMonthly)
+
+    if (
+      (has_daily_rsds || has_monthly_rsds) &&
+        (length(object@desc_rsds) != 1L ||
+          !isTRUE(object@desc_rsds %in% 0L:2L))
+    ) {
+      msg <- paste(
+        "@desc_rsds must be 0, 1, or 2",
+        "because shortwave radiation is used as input",
+        if (has_monthly_rsds) {
+          "(@use_shortWaveRadMonthly is TRUE)."
+        } else {
+          "(@dailyInputFlags['shortWR'] is TRUE)."
+        }
+      )
+      val <- if (isTRUE(val)) msg else c(val, msg)
     }
 
     val
@@ -381,6 +454,14 @@ setMethod(
 #' @rdname swWeather-class
 #' @export
 setMethod(
+  "swWeather_UseLOCF",
+  "swWeather",
+  function(object) object@use_LOCF
+)
+
+#' @rdname swWeather-class
+#' @export
+setMethod(
   "swWeather_UseSnow",
   "swWeather",
   function(object) object@UseSnow
@@ -454,6 +535,9 @@ setReplaceMethod(
   signature = "swWeather",
   function(object, value) {
     object@use_weathergenerator <- as.logical(value)
+    if (isTRUE(object@use_weathergenerator)) {
+      object@use_LOCF <- FALSE
+    }
     validObject(object)
     object
   }
@@ -467,8 +551,26 @@ setReplaceMethod(
   signature = "swWeather",
   function(object, value) {
     object@use_weathergenerator_only <- as.logical(value)
-    if (object@use_weathergenerator_only) {
+    if (isTRUE(object@use_weathergenerator_only)) {
       object@use_weathergenerator <- TRUE
+      object@use_LOCF <- FALSE
+    }
+    validObject(object)
+    object
+  }
+)
+
+
+#' @rdname swWeather-class
+#' @export
+setReplaceMethod(
+  "swWeather_UseLOCF",
+  signature = "swWeather",
+  function(object, value) {
+    object@use_LOCF <- as.logical(value)
+    if (isTRUE(object@use_LOCF)) {
+      object@use_weathergenerator <- FALSE
+      object@use_weathergenerator_only <- FALSE
     }
     validObject(object)
     object

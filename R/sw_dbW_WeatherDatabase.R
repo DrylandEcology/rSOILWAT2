@@ -1966,6 +1966,10 @@ dbW_weatherData_to_blob <- function(weatherData, type = "gzip") {
 #'   see `"weathsetup.in"`.
 #' @param correctWeatherValues A logical of vector of length `NFIXWEATHER`,
 #'   see `"weathsetup.in"`. Used only with `method` `"C"`.
+#' @param isRelHumidInputOverIce A logical value. Convention of daily
+#'   relative humidity inputs: relative to saturation over liquid water at
+#'   all temperatures (`FALSE`; `WMO` convention) or over ice at or below 0 C
+#'   (`TRUE`). Used only with `method` `"C"`.
 #' @param method A character string. `"R"` uses code in `R` to read files as-is
 #'   whereas `"C"` uses `"SOILWAT2"` code to read and process files.
 #' @param elevation A numeric value. Site elevation above sea level `[m]`.
@@ -2038,6 +2042,7 @@ getWeatherData_folders <- function(
   endYear = NULL,
   dailyInputFlags = c(rep(TRUE, 3L), rep(FALSE, 11L)),
   correctWeatherValues = rep(FALSE, 3L),
+  isRelHumidInputOverIce = FALSE,
   method = c("R", "C"),
   elevation = NA
 ) {
@@ -2100,6 +2105,7 @@ getWeatherData_folders <- function(
       elevation,
       dailyInputFlags,
       correctWeatherValues,
+      isTRUE(isRelHumidInputOverIce),
       rSOILWAT2::sw_exampleData
     )
 
@@ -2319,15 +2325,18 @@ dbW_weatherData_to_monthly <- function(
 #' @export
 dbW_dataframe_aggregate <- function(
   dailySW,
-  time_step = c("Year", "Month", "Week", "Day"),
+  time_step = c("Year", "Season", "Month", "Week", "Day"),
   na.rm = FALSE,
   funs = weather_dataAggFun()
 ) {
-
   time_step <- match.arg(time_step)
 
   if (time_step == "Day") {
     return(dailySW)
+  }
+
+  if (time_step == "Season") {
+    stop("'Season' is not implemented.", call. = FALSE)
   }
 
   icol_day <- grep(
@@ -2611,7 +2620,7 @@ dbW_weather_to_SOILWATfiles <- function(
       sw.comments,
       file = sw.filename,
       sep = "\t",
-      eol = "\r\n",
+      eol = "\n",
       quote = FALSE,
       row.names = FALSE,
       col.names = FALSE
@@ -2635,7 +2644,7 @@ dbW_weather_to_SOILWATfiles <- function(
       file = sw.filename,
       append = TRUE,
       sep = "\t",
-      eol = "\r\n",
+      eol = "\n",
       quote = FALSE,
       row.names = FALSE,
       col.names = FALSE

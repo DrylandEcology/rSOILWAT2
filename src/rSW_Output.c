@@ -49,14 +49,14 @@
 		defined in SW_Output.c
 	*/
 void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
-	int i, msg_type;
+	int i;
 	OutKey k;
-	SEXP sep, outfile, tp_convert;
+	SEXP sep, outfile, tp_convert, dimTP;
+	int nrowTP = 0, ncolTP = 0;
 	int *timePeriods, *sumtype;
 	int *use;
 	// mykey, myobj and use are currently unused:
 	// int *use, *mykey, *myobj;
-	char msg[200]; // message to print
 	#ifdef RSWDEBUG
 	int debug = 0;
 	#endif
@@ -65,13 +65,49 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	if (debug) sw_printf("onSet_SW_OUT: start ...");
 	#endif
 
+	// Check dimensions before reading values indexed by output key and
+	// time period (guarded in R by the validity method of `swOUT`)
+	dimTP = GET_DIM(GET_SLOT(OUT, install("timeSteps")));
+	if (length(dimTP) == 2) {
+		nrowTP = INTEGER(dimTP)[0];
+		ncolTP = INTEGER(dimTP)[1];
+	}
+
+	if (nrowTP != SW_OUTNKEYS || ncolTP != SW_OUTNPERIODS) {
+		LogError(
+			LogInfo,
+			LOGERROR,
+			"'timeSteps' of swOUT must be a matrix with %d rows and %d columns "
+			"(has %d rows and %d columns)",
+			SW_OUTNKEYS,
+			SW_OUTNPERIODS,
+			nrowTP,
+			ncolTP
+		);
+		return; // Exit function prematurely due to error (nothing protected)
+	}
+
+	if (
+		length(GET_SLOT(OUT, install("use"))) != SW_OUTNKEYS ||
+		length(GET_SLOT(OUT, install("sumtype"))) != SW_OUTNKEYS ||
+		length(GET_SLOT(OUT, install("outfile"))) != SW_OUTNKEYS
+	) {
+		LogError(
+			LogInfo,
+			LOGERROR,
+			"'use', 'sumtype', and 'outfile' of swOUT must have %d elements",
+			SW_OUTNKEYS
+		);
+		return; // Exit function prematurely due to error (nothing protected)
+	}
+
 	PROTECT(sep = GET_SLOT(OUT, install("outputSeparator")));
 
 	// TODO: I don't know why `GET_SLOT(OUT, install("timeSteps"))` is suddenly
 	// of type real and not integer any more
 	PROTECT(tp_convert = coerceVector(GET_SLOT(OUT, install("timeSteps")), INTSXP));
 	timePeriods = INTEGER(tp_convert);
-	SoilWatDomain.OutDom.used_OUTNPERIODS = INTEGER(GET_DIM(GET_SLOT(OUT, install("timeSteps"))))[1]; // number of columns
+	SoilWatDomain.OutDom.used_OUTNPERIODS = (IntUS) ncolTP; // number of columns
 
 	// mykey, myobj and use are currently unused:
 	// mykey = INTEGER(GET_SLOT(OUT, install("mykey")));
@@ -81,31 +117,24 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	PROTECT(outfile = GET_SLOT(OUT, install("outfile")));
 
 	ForEachOutKey(k) {
-		msg_type = SW_OUT_read_onekey(
+		SW_OUT_read_onekey(
             &SoilWatDomain.OutDom,
 			k,
 			(use[k]) ? sumtype[k] : eSW_Off,
-			msg,
-			sizeof msg,
-			&SoilWatRun.VegProdIn.use_SWA,
-			SoilWatRun.SiteIn.deepdrain,
-			SoilWatDomain.SW_PathInputs.txtInFiles
+			&SoilWatRun.VegProdIn->use_SWA,
+			SoilWatRun.SiteIn->deepdrain,
+			SoilWatDomain.SW_PathInputs.txtInFiles,
+			LogInfo
 		);
 
-		if (msg_type > 0) {
-			LogError(LogInfo, msg_type, "%s", msg);
-            if(LogInfo->stopRun) {
-                UNPROTECT(3); // Unprotect the three protected variables before exiting
-                return; // Exit function prematurely due to error
-            }
-			continue;
+		if (LogInfo->stopRun) {
+            goto cleanMem; // Exit function prematurely due to error
 		}
 
 		if (SoilWatDomain.OutDom.use[k]) {
 			SoilWatDomain.OutDom.outfile[k] = Str_Dup(CHAR(STRING_ELT(outfile, k)), LogInfo);
             if(LogInfo->stopRun) {
-                UNPROTECT(3); // Unprotect the three protected variables before exiting
-                return; // Exit function prematurely due to error
+                goto cleanMem; // Exit function prematurely due to error
             }
 
 			ForEachOutPeriod(i) {
@@ -117,6 +146,7 @@ void onSet_SW_OUT(SEXP OUT, LOG_INFO* LogInfo) {
 	if (EchoInits)
 		echo_outputs(&SoilWatDomain.OutDom, LogInfo);
 
+cleanMem:
 	UNPROTECT(3);
 
 	#ifdef RSWDEBUG
@@ -228,7 +258,7 @@ void setGlobalrSOILWAT2_OutputVariables(SEXP outputData) {
 			if (SoilWatDomain.OutDom.use[k] &&
 						SoilWatDomain.OutDom.timeSteps[k][i] != eSW_NoTime)
 			{
-				SoilWatRun.OutRun.p_OUT[k][SoilWatDomain.OutDom.timeSteps[k][i]] =
+				SoilWatRun.OutRun->p_OUT[k][SoilWatDomain.OutDom.timeSteps[k][i]] =
 					REAL(GET_SLOT(GET_SLOT(outputData, install(key2str[k])),
 					install(pd2longstr[SoilWatDomain.OutDom.timeSteps[k][i]])));
 			}
@@ -247,9 +277,14 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
     SEXP swOutput, swOutput_Object, outfile, swOutput_KEY, stemp_KEY,
         rTimeStep, xKEY, xKEY_names, xKEY_cnames;
 
-    char *cSWoutput_Names[] = {"dy_nrow", "wk_nrow", "mo_nrow", "yr_nrow"};
+    char *cSWoutput_Names[] = {
+        "dy_nrow", "wk_nrow", "mo_nrow", "sn_nrow", "yr_nrow"
+    };
 
     SW_OUT_DOM *OutDom = &SoilWatDomain.OutDom;
+
+    // For rSOILWAT2, nrow_OUT[OutKey][OutPeriod] does not vary with OutKey
+    int rSW2_fixedKey = eSW_NoKey;
 
     #ifdef RSWDEBUG
     int debug = 0;
@@ -271,14 +306,22 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
 
     // Determine number of used years/months/weeks/days in simulation period
     SW_OUT_set_nrow(
-        &SoilWatRun.ModelIn, OutDom->use_OutPeriod, OutDom->nrow_OUT
+        SoilWatRun.ModelIn, OutDom->use_OutPeriod, OutDom->nrow_OUT
     );
+
+    // Determine first active output key to extract nrow_OUT values for rSOILWAT2
+    ForEachOutKey(k) {
+        if (use[k]) {
+            rSW2_fixedKey = k;
+            break;
+        }
+    }
 
     ForEachOutPeriod(pd) {
         SET_SLOT(
             swOutput_Object,
             install(cSWoutput_Names[pd]),
-            ScalarInteger(OutDom->nrow_OUT[pd])
+            ScalarInteger(OutDom->nrow_OUT[rSW2_fixedKey][pd])
         );
     }
 
@@ -334,9 +377,9 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
                 #ifdef RSWDEBUG
                 if (debug) sw_printf(" %s (n=%ld = %ld x (%d + %d) alloc'ed) /",
                     pd2longstr[OutDom->timeSteps[k][i]],
-                    OutDom->nrow_OUT[OutDom->timeSteps[k][i]] *
+                    OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]] *
                     (OutDom->ncol_OUT[k] + ncol_TimeOUT[OutDom->timeSteps[k][i]]),
-                    OutDom->nrow_OUT[OutDom->timeSteps[k][i]],
+                    OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]],
                     OutDom->ncol_OUT[k], ncol_TimeOUT[OutDom->timeSteps[k][i]]);
                 #endif
 
@@ -346,20 +389,20 @@ SEXP onGetOutput(SEXP inputData, LOG_INFO* LogInfo) {
                 PROTECT(
                     xKEY = allocMatrix(
                         REALSXP,
-                        OutDom->nrow_OUT[OutDom->timeSteps[k][i]],
+                        OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]],
                         OutDom->ncol_OUT[k] + h
                     )
                 );
                 numUnprotects++;
 
-
-                for (l = 0; l < OutDom->nrow_OUT[OutDom->timeSteps[k][i]] *
-                                                (OutDom->ncol_OUT[k] + h); l++) {
-                    // Initialize to 0:
-                    // allocMatrix does not initialize and
-                    // memset appears to not work on `allocMatrix` objects
-                    REAL(xKEY)[l] = 0.;
-                }
+				SW_OUT_init_outarray(
+					REAL(xKEY),
+					OutDom->nrow_OUT[rSW2_fixedKey][OutDom->timeSteps[k][i]],
+					OutDom->ncol_OUT[k] + h,
+					OutDom->timeSteps[k][i],
+					SoilWatRun.ModelIn->startyr,
+					NA_REAL
+				);
 
                 // list of dimnames
                 PROTECT(xKEY_names = allocVector(VECSXP, 2));

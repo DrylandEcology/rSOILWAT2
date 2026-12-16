@@ -34,6 +34,8 @@ A list with the following elements
 \item \code{"use_cloudCoverMonthly"}: flag indicating need for monthly cloud cover
 \item \code{"use_windSpeedMonthly"}: flag indicating need for monthly wind speed
 \item \code{"use_humidityMonthly"}: flag indicating need for monthly humidity
+\item \code{"use_shortWaveRadMonthly"}: flag indicating need for
+monthly shortwave radiation
 \item \code{"dailyInputFlags"}: logical vector indicating which weather variables
 contain at least some values (see \code{\link[=calc_dailyInputFlags]{calc_dailyInputFlags()}})
 }
@@ -89,6 +91,8 @@ if (!is.null(mm_dm) && !inherits(mm_dm, "try-error")) {
   swin@weather@use_cloudCoverMonthly <- mm_dm[["use_cloudCoverMonthly"]]
   swin@weather@use_windSpeedMonthly <- mm_dm[["use_windSpeedMonthly"]]
   swin@weather@use_humidityMonthly <- mm_dm[["use_humidityMonthly"]]
+  swin@weather@use_shortWaveRadMonthly <-
+    mm_dm[["use_shortWaveRadMonthly"]]
   swin@weather@dailyInputFlags <- mm_dm[["dailyInputFlags"]]
 
   # Set mean monthly climate values to missing

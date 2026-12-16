@@ -11,6 +11,7 @@
 #include "SOILWAT2/include/SW_Defines.h"
 
 #include "SOILWAT2/include/SW_Files.h"
+#include "SOILWAT2/include/SW_Main_lib.h" // for sw_init_args(), sw_setup_prog_data()
 #include "SOILWAT2/include/SW_Carbon.h"
 #include "SOILWAT2/include/SW_Model.h"
 #include "SOILWAT2/include/SW_Weather.h"
@@ -52,6 +53,7 @@
 
 // rSOILWAT2 does not utilize SOILWAT2's MPI-based parallelization
 const int rSW2_rank = 0;
+const int rSW2_worldSize = 1;
 
 // rSOILWAT2 is currently set up to have a fixed domain size of 1
 SW_DOMAIN SoilWatDomain;
@@ -74,7 +76,12 @@ FILE *current_sw_verbosity = &dummyLogFile;
 /* =================================================== */
 /*                  Local Variables                    */
 /* --------------------------------------------------- */
-static SEXP sw_has_soiltemp_error = FALSE;
+/** Soil temperature error status of the most recent run (`sw_start()`)
+
+A plain C flag (and not an R object) because an R object that is only
+referenced by a C static variable is not protected from garbage collection.
+*/
+static Bool sw_has_soiltemp_error = swFALSE;
 
 
 /* =================================================== */
@@ -119,13 +126,76 @@ SEXP sw_verbose(SEXP verbose) {
  *
  */
 SEXP tempError(void) {
-	return sw_has_soiltemp_error;
+	return ScalarLogical(sw_has_soiltemp_error ? TRUE : FALSE);
 }
 
 static void setGlobal_soiltempError(Bool soiltempError) {
-	PROTECT(sw_has_soiltemp_error = NEW_LOGICAL(1));
-	LOGICAL_POINTER(sw_has_soiltemp_error)[0] = soiltempError;
-	UNPROTECT(1);
+	sw_has_soiltemp_error = soiltempError;
+}
+
+
+/** Warn if LOCF left days outside the output period missing
+
+LOCF imputes at most a limited number of days per year; additional days
+outside the output period (before `StartDoy` of the first year, after
+`EndDoy` of the last year) remain missing (see `generateMissingWeather()`).
+SOILWAT2 simulations fill or do not use them (see `fill_weather_blocks()`),
+but weather-only functions return them as `NA`.
+
+@param[in] allHist Finalized daily weather of all simulation years
+@param[in] method Weather generation method, see `generateMissingWeather()`
+@param[in] startYr First simulation year
+@param[in] endYr Last simulation year
+@param[in] startDoy First output day of the first year (`StartDoy`)
+@param[in] endDoy Last output day of the last year (`EndDoy`)
+@param[out] LogInfo Holds information on warnings and errors
+*/
+static void rSW2_warn_missing_outside_LOCF(
+    SW_WEATHER_HIST *allHist,
+    unsigned int method,
+    TimeInt startYr,
+    TimeInt endYr,
+    TimeInt startDoy,
+    TimeInt endDoy,
+    LOG_INFO *LogInfo
+) {
+    TimeInt doy;
+    TimeInt lastYrIndex = endYr - startYr;
+    TimeInt lastCalDoy = Time_get_lastdoy_y(endYr);
+    unsigned int nMissing = 0;
+
+    if (method != wgLOCF) {
+        return;
+    }
+
+    for (doy = 1; doy < startDoy; doy++) {
+        if (missing(allHist[0].temp_avg[doy - 1])) {
+            nMissing++;
+        }
+    }
+
+    for (doy = endDoy + 1; doy <= lastCalDoy; doy++) {
+        if (missing(allHist[lastYrIndex].temp_avg[doy - 1])) {
+            nMissing++;
+        }
+    }
+
+    if (nMissing > 0) {
+        LogError(
+            LogInfo,
+            LOGWARN,
+            "LOCF: %u days outside the output period "
+            "(before StartDoy %u of %u or after EndDoy %u of %u) "
+            "exceed the limit of imputed days per year and remain missing; "
+            "simulations fill them from a complete year (first year) "
+            "or do not use them (last year).",
+            nMissing,
+            startDoy,
+            startYr,
+            endDoy,
+            endYr
+        );
+    }
 }
 
 
@@ -137,10 +207,12 @@ static void setGlobal_soiltempError(Bool soiltempError) {
 static void setupSOILWAT2(Bool from_files, SEXP InputData, SEXP inputOptions, LOG_INFO* LogInfo) {
     int i, argc;
     char *argv[7];
-    size_t userSUID = 0; // keep userSUID fixed at 0
     #ifdef RSWDEBUG
     int debug = 0;
     #endif
+    // unrealistic large value (1e12 seconds are c. 3.6 years)
+    double wallTimeLimit = 1e12;
+    TimeInt runSimDayLen = 0;
     Bool renameDomainTemplateNC = swFALSE;
     Bool prepareFiles = swFALSE;
     Bool endQuietly = swFALSE;
@@ -167,7 +239,7 @@ static void setupSOILWAT2(Bool from_files, SEXP InputData, SEXP inputOptions, LO
     #endif
 
     SW_DOM_init_ptrs(&SoilWatDomain);
-    SW_CTL_init_ptrs(&SoilWatRun);
+    SW_CTL_init_ptrs(&SoilWatDomain, &SoilWatRun);
 
     sw_init_args(
         argc,
@@ -175,11 +247,11 @@ static void setupSOILWAT2(Bool from_files, SEXP InputData, SEXP inputOptions, LO
         rSW2_rank,
         &EchoInits,
         &SoilWatDomain.SW_PathInputs.txtInFiles[eFirst],
-        &userSUID,
-        NULL,
+        &wallTimeLimit,
         &renameDomainTemplateNC,
         &prepareFiles,
         &endQuietly,
+        &runSimDayLen,
         LogInfo
     );
     if(endQuietly || LogInfo->stopRun) {
@@ -190,7 +262,9 @@ static void setupSOILWAT2(Bool from_files, SEXP InputData, SEXP inputOptions, LO
     if (debug) sw_printf("Initialize SOILWAT ...");
     #endif
 
-    rSW_CTL_setup_domain(from_files, InputData, userSUID, &SoilWatDomain, LogInfo);
+    rSW_CTL_setup_domain(
+        from_files, InputData, runSimDayLen, &SoilWatDomain, LogInfo
+    );
     if(LogInfo->stopRun) {
       return; // Exit function prematurely due to error
     }
@@ -206,12 +280,14 @@ static void setupSOILWAT2(Bool from_files, SEXP InputData, SEXP inputOptions, LO
         return; // Exit function prematurely due to error
     }
 
-    SW_CTL_setup_model(&SoilWatRun, &SoilWatDomain.OutDom, TRUE, LogInfo);
+    SW_CTL_setup_model(&SoilWatRun, TRUE, LogInfo);
+
     if(LogInfo->stopRun) {
         return; // Exit function prematurely due to error
     }
 
-    SW_MDL_get_ModelRun(&SoilWatRun.ModelIn, &SoilWatDomain, NULL, LogInfo);
+    SW_MDL_get_ModelRun(SoilWatRun.ModelIn, &SoilWatDomain, NULL, LogInfo);
+
     if(LogInfo->stopRun) {
       return; // Exit function prematurely due to error
     }
@@ -229,6 +305,8 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
   SEXP swInputData, SW_DataList = NULL, swLog, oRlogfile;
   SEXP swProdOld1;
   SEXP prodold1;
+  int n_years;
+  Bool fromFiles = swTRUE;
 
   int numUnprotects = 0;
 
@@ -246,12 +324,12 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
   PROTECT(oRlogfile = NEW_OBJECT(swLog));
   numUnprotects += 2;
 
-  // read user inputs: from files
+  // read user inputs (files, domain): from files
   // setup and construct global variables
   #ifdef RSWDEBUG
   if (debug) sw_printf("Read input from disk files into SOILWAT2 variables (part 1)\n");
   #endif
-  setupSOILWAT2(TRUE, NULL, inputOptions, &local_LogInfo);
+  setupSOILWAT2(fromFiles, NULL, inputOptions, &local_LogInfo);
   if(local_LogInfo.stopRun) {
     goto report;
   }
@@ -260,7 +338,7 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
   #ifdef RSWDEBUG
   if (debug) sw_printf("Read input from disk files into SOILWAT2 variables (part 2)\n");
   #endif
-  rSW_CTL_obtain_inputs(TRUE, NULL, NULL, &local_LogInfo);
+  rSW_CTL_obtain_inputs(fromFiles, NULL, NULL, &local_LogInfo);
   if(local_LogInfo.stopRun) {
     goto report;
   }
@@ -269,26 +347,40 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
     #ifdef RSWDEBUG
     if (debug) sw_printf(" finalize daily weather ...\n");
     #endif
-    SW_WTH_finalize_all_weather(
+    // initialize weather state before finalizing, e.g.,
+    // "yesterday's" values (`eoy_*`) as missing for LOCF/weather generator
+    // and `trivialScaling` (`SW_CTL_init_run()` is called later)
+    SW_WTH_init_run(SoilWatRun.WeatherIn, &SoilWatRun.WeatherSim);
+    n_years = SoilWatDomain.endyr - SoilWatDomain.startyr + 1;
+    SW_WTH_finalize_yearly_weather(
         &SoilWatRun.MarkovIn,
-        &SoilWatRun.WeatherIn,
+        SoilWatRun.WeatherIn,
         SoilWatRun.RunIn.weathRunAllHist,
-        SoilWatRun.ModelSim.cum_monthdays,
-        SoilWatRun.ModelSim.days_in_month,
+        &SoilWatRun.WeatherSim,
+        SoilWatRun.ModelSim->cum_monthdays,
+        SoilWatRun.ModelSim->days_in_month,
+        SoilWatRun.ModelSim->year,
+        n_years,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatRun.WeatherSim.trivialScaling,
         &local_LogInfo
     );
     if(local_LogInfo.stopRun) {
         goto report;
     }
 
-  // initialize simulation run (based on user inputs)
-  #ifdef RSWDEBUG
-  if (debug) sw_printf(" init simulation run ...\n");
-  #endif
-  SW_CTL_init_run(&SoilWatRun, &local_LogInfo);
-  if(local_LogInfo.stopRun) {
-    goto report;
-  }
+    rSW2_warn_missing_outside_LOCF(
+        SoilWatRun.RunIn.weathRunAllHist,
+        SoilWatRun.WeatherIn->generateWeatherMethod,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        &local_LogInfo
+    );
 
     // identify domain-wide soil profile information
     // value of hasConsistentSoilLayerDepths does not matter
@@ -305,6 +397,17 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
     if(local_LogInfo.stopRun) {
         goto report;
     }
+
+
+  // initialize simulation run (based on user inputs)
+  #ifdef RSWDEBUG
+  if (debug) sw_printf(" init simulation run ...\n");
+  #endif
+  SW_CTL_init_run(&SoilWatRun, &local_LogInfo, &local_LogInfo);
+  if(local_LogInfo.stopRun) {
+    goto report;
+  }
+
 
   #ifdef RSWDEBUG
   if (debug) {
@@ -421,10 +524,10 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
 
     // de-allocate SOILWAT2 memory, but let R handle `p_OUT`
     SW_DOM_deconstruct(&SoilWatDomain);
-    SW_CTL_clear_model(FALSE, &SoilWatRun);
+    SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
   #ifdef RSWDEBUG
   if (debug) sw_printf(" onGetInputDataFromFiles completed.\n");
@@ -444,72 +547,46 @@ SEXP onGetInputDataFromFiles(SEXP inputOptions) {
   `sw_exec()` is R interface to sw_start()
 */
 SEXP sw_start(SEXP inputOptions, SEXP inputData, SEXP weatherList) {
-	SEXP outputData = NULL, swLog, oRlogfile;
-//  SW_WALLTIME local_WallTime;
-  LOG_INFO local_LogInfo;
-  int unprotects = 0;
+    SEXP outputData = NULL, swLog, oRlogfile;
+    LOG_INFO local_LogInfo;
+    int unprotects = 0;
+    Bool fromFiles = swFALSE;
 
-  #ifdef RSWDEBUG
-  int debug = 0;
-  #endif
-    // Start overall wall time
-//    local_WallTime.has_walltime = swFALSE; // rSOILWAT2 currently does not do wall-time
+    #ifdef RSWDEBUG
+    int debug = 0;
+    #endif
 
     // Initialize logs and pointer objects
     sw_init_logs(current_sw_verbosity, &local_LogInfo);
 
 
-  #ifdef RSWDEBUG
-  if (debug) sw_printf("'start': create log ...");
-  #endif
-	PROTECT(swLog = MAKE_CLASS("swLog"));
-	PROTECT(oRlogfile = NEW_OBJECT(swLog));
+    #ifdef RSWDEBUG
+    if (debug) sw_printf("'start': create log ...");
+    #endif
+    PROTECT(swLog = MAKE_CLASS("swLog"));
+    PROTECT(oRlogfile = NEW_OBJECT(swLog));
     unprotects += 2;
 
-  // setup and construct model (via inputData)
-  #ifdef RSWDEBUG
-  if (debug) sw_printf(" input arguments & setup model ...");
-  #endif
-  setupSOILWAT2(FALSE, inputData, inputOptions, &local_LogInfo);
-  if(local_LogInfo.stopRun) {
-    goto report;
-  }
-
-	// read user inputs: either from files or from memory (depending on useFiles)
-
-	#ifdef RSWDEBUG
-	if (debug) sw_printf(" obtain inputs ...");
-	#endif
-
-	rSW_CTL_obtain_inputs(FALSE, inputData, weatherList, &local_LogInfo);
-  if(local_LogInfo.stopRun) {
-    goto report;
-  }
-
-    // finalize daily weather
+    // setup and construct model (via inputData)
     #ifdef RSWDEBUG
-    if (debug) sw_printf(" finalize daily weather ...\n");
+    if (debug) sw_printf(" input arguments & setup model ...");
     #endif
-    SW_WTH_finalize_all_weather(
-        &SoilWatRun.MarkovIn,
-        &SoilWatRun.WeatherIn,
-        SoilWatRun.RunIn.weathRunAllHist,
-        SoilWatRun.ModelSim.cum_monthdays,
-        SoilWatRun.ModelSim.days_in_month,
-        &local_LogInfo
-    );
+    setupSOILWAT2(fromFiles, inputData, inputOptions, &local_LogInfo);
     if(local_LogInfo.stopRun) {
         goto report;
     }
 
-	// initialize simulation run (based on user inputs)
-	#ifdef RSWDEBUG
-	if (debug) sw_printf(" init simulation run ...");
-	#endif
-	SW_CTL_init_run(&SoilWatRun, &local_LogInfo);
+    // read user inputs: either from files or from memory (depending on useFiles)
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" obtain inputs ...");
+    #endif
+
+    rSW_CTL_obtain_inputs(fromFiles, inputData, weatherList, &local_LogInfo);
     if(local_LogInfo.stopRun) {
         goto report;
     }
+
+    // finalize daily weather --> now done by prepare_next_day()
 
     // identify domain-wide soil profile information
     // value of hasConsistentSoilLayerDepths does not matter
@@ -523,6 +600,33 @@ SEXP sw_start(SEXP inputOptions, SEXP inputData, SEXP weatherList) {
         SoilWatRun.RunIn.SoilRunIn.depths,
         &local_LogInfo
     );
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    // initialize simulation run (based on user inputs)
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" init simulation run ...");
+    #endif
+    SW_CTL_init_run(&SoilWatRun, &local_LogInfo, &local_LogInfo);
+    if(local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    // prepare simulation once before spin-up and simulation:
+    // draw spin-up years, finalize weather of all years if vegetation
+    // is estimated from climate (veg_method 1), and initialize vegetation
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" prepare simulation ...");
+    #endif
+    SW_CTL_prepare_simulation(
+        &SoilWatDomain,
+        NULL,
+        &SoilWatRun,
+        &SoilWatRun,
+        &local_LogInfo,
+        &local_LogInfo
+    );
     if(local_LogInfo.stopRun) {
         goto report;
     }
@@ -532,48 +636,63 @@ SEXP sw_start(SEXP inputOptions, SEXP inputData, SEXP weatherList) {
     if (debug) sw_printf(" setup output variables ...");
     #endif
 
-    SW_OUT_setup_output(
-        SoilWatDomain.nMaxSoilLayers,
-        SoilWatRun.VegEstabIn.count,
-        SoilWatRun.VegEstabIn.parms,
-        &SoilWatDomain.OutDom,
+    sw_setup_prog_data(
+        rSW2_worldSize,
+        FALSE, //prepareFiles,
+        &SoilWatRun,
+        &SoilWatDomain,
         &local_LogInfo
     );
-    if(local_LogInfo.stopRun) {
+    if (local_LogInfo.stopRun) {
         goto report;
     }
 
-	PROTECT(outputData = onGetOutput(inputData, &local_LogInfo));
+    PROTECT(outputData = onGetOutput(inputData, &local_LogInfo));
     unprotects++;
     if (local_LogInfo.stopRun) {
         goto report;
     }
-	setGlobalrSOILWAT2_OutputVariables(outputData);
+    setGlobalrSOILWAT2_OutputVariables(outputData);
 
-  // run simulation: loop through each year
-  #ifdef RSWDEBUG
-  if (debug) sw_printf(" run SOILWAT2 ...");
-  #endif
+
+    // run simulation: loop through each year
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" run SOILWAT2 ...");
+    #endif
     // Ideally, we call here SW_CTL_RunSimSet() -- equivalently to SOILWAT2;
     // however, rSOILWAT2's output memory is handled by R instead of SOILWAT2,
     // i.e., we cannot take a local deep copy (and free all after the run).
     // Thus, we mimic here SW_CTL_run_sw() instead
     // and are using rSOILWAT2's global variables
     if (SoilWatDomain.SW_SpinUp.spinup) {
-      SW_CTL_run_spinup(&SoilWatRun, &SoilWatDomain.OutDom, &local_LogInfo);
-      if (local_LogInfo.stopRun) {
-          goto report;
-      }
+        double *tempVals = NULL;
+        SW_CTL_run_spinup(
+            &SoilWatDomain,
+            tempVals,
+            &SoilWatRun,
+            &SoilWatRun,
+            &local_LogInfo,
+            &local_LogInfo
+        );
+        if (local_LogInfo.stopRun) {
+            goto report;
+        }
     }
 
-    SW_CTL_main(&SoilWatRun, &SoilWatDomain.OutDom, &local_LogInfo);
+    SW_CTL_run_single_site(
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        &SoilWatDomain,
+        &SoilWatRun,
+        &SoilWatRun,
+        &local_LogInfo
+    );
 
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" clean up ...");
+    #endif
 
-  #ifdef RSWDEBUG
-  if (debug) sw_printf(" clean up ...");
-  #endif
-
-  report: {
+report: {
     UNPROTECT(unprotects);
 
     if (local_LogInfo.stopRun) {
@@ -583,17 +702,17 @@ SEXP sw_start(SEXP inputOptions, SEXP inputData, SEXP weatherList) {
     }
     // de-allocate SOILWAT2 memory, but let R handle `p_OUT`
     SW_DOM_deconstruct(&SoilWatDomain);
-    SW_CTL_clear_model(FALSE, &SoilWatRun);
+    SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
-  }
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
+}
 
-  #ifdef RSWDEBUG
-  if (debug) sw_printf(" completed.\n");
-  #endif
+    #ifdef RSWDEBUG
+    if (debug) sw_printf(" completed.\n");
+    #endif
 
-	return(outputData);
+    return(outputData);
 }
 
 
@@ -629,10 +748,10 @@ SEXP onGetOutputDeprecated(SEXP inputData) {
 
     // de-allocate SOILWAT2 memory, but let R handle `p_OUT`
     SW_DOM_deconstruct(&SoilWatDomain);
-    SW_CTL_clear_model(FALSE, &SoilWatRun);
+    SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return swOutput_Object;
@@ -652,6 +771,9 @@ SEXP onGetOutputDeprecated(SEXP inputData) {
 SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
   SEXP res = NULL, inputOptions;
   SEXP IntrinsicSiteParams;
+  int n_years;
+  Bool fromFiles = swFALSE;
+
   int numUnprotects = 0;
   #ifdef RSWDEBUG
   int debug = 0;
@@ -679,14 +801,15 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
   numUnprotects++;
   SET_STRING_ELT(inputOptions, 0, mkChar("SOILWAT2"));
 
-  setupSOILWAT2(FALSE, inputData, inputOptions, &local_LogInfo);
+  setupSOILWAT2(fromFiles, inputData, inputOptions, &local_LogInfo);
   if(local_LogInfo.stopRun) {
     goto report;
   }
 
 
   // rSW_CTL_obtain_inputs():
-  // `onSet_WTH_DATA()` requires `endyr`, `startyr`, `elevation` from `SW_Model`
+  // `onSet_WTH_DATA()` requires `endyr` and `startyr` from `SW_Domain` and
+  // `elevation` from `SW_Model`
   #ifdef RSWDEBUG
   if (debug) sw_printf("'model' > ");
   #endif
@@ -747,17 +870,40 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
     #ifdef RSWDEBUG
     if (debug) sw_printf(" > finalize daily weather.\n");
     #endif
-    SW_WTH_finalize_all_weather(
+    // initialize weather state before finalizing, e.g.,
+    // "yesterday's" values (`eoy_*`) as missing for LOCF/weather generator
+    // and `trivialScaling`
+    SW_WTH_init_run(SoilWatRun.WeatherIn, &SoilWatRun.WeatherSim);
+    n_years = SoilWatDomain.endyr - SoilWatDomain.startyr + 1;
+    SW_WTH_finalize_yearly_weather(
         &SoilWatRun.MarkovIn,
-        &SoilWatRun.WeatherIn,
+        SoilWatRun.WeatherIn,
         SoilWatRun.RunIn.weathRunAllHist,
-        SoilWatRun.ModelSim.cum_monthdays,
-        SoilWatRun.ModelSim.days_in_month,
+        &SoilWatRun.WeatherSim,
+        SoilWatRun.ModelSim->cum_monthdays,
+        SoilWatRun.ModelSim->days_in_month,
+        SoilWatRun.ModelSim->year,
+        n_years,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatRun.WeatherSim.trivialScaling,
         &local_LogInfo
     );
     if(local_LogInfo.stopRun) {
         goto report;
     }
+
+    rSW2_warn_missing_outside_LOCF(
+        SoilWatRun.RunIn.weathRunAllHist,
+        SoilWatRun.WeatherIn->generateWeatherMethod,
+        SoilWatDomain.startyr,
+        SoilWatDomain.endyr,
+        SoilWatDomain.startstart,
+        SoilWatDomain.endend,
+        &local_LogInfo
+    );
 
   // Return processed weather data
   PROTECT(res = onGet_WTH_DATA());
@@ -769,10 +915,10 @@ SEXP rSW2_processAllWeather(SEXP weatherList, SEXP inputData) {
 
     // de-allocate SOILWAT2 memory, but let R handle `p_OUT`
     SW_DOM_deconstruct(&SoilWatDomain);
-    SW_CTL_clear_model(FALSE, &SoilWatRun);
+    SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
 
@@ -795,6 +941,7 @@ SEXP rSW2_readAllWeatherFromDisk(
   SEXP elevation,
   SEXP dailyInputFlags,
   SEXP fixWeatherData,
+  SEXP isRelHumidInputOverIce,
   SEXP sw_template
 ) {
   SEXP res = NULL, inputOptions;
@@ -819,7 +966,8 @@ SEXP rSW2_readAllWeatherFromDisk(
   elevation = PROTECT(coerceVector(elevation, REALSXP));
   dailyInputFlags = PROTECT(coerceVector(dailyInputFlags, LGLSXP));
   fixWeatherData = PROTECT(coerceVector(fixWeatherData, LGLSXP));
-  numUnprotects += 7;
+  isRelHumidInputOverIce = PROTECT(coerceVector(isRelHumidInputOverIce, LGLSXP));
+  numUnprotects += 8;
 
 
   /* Create convenience pointers */
@@ -837,44 +985,49 @@ SEXP rSW2_readAllWeatherFromDisk(
     goto report;
   }
 
-  /* Copy relevant data to global variable SoilWatRun */
-  SoilWatRun.ModelIn.startyr = INTEGER(startYear)[0];
-  SoilWatRun.ModelIn.endyr = INTEGER(endYear)[0];
+  /* Copy relevant data to global variables */
+  SoilWatDomain.startyr = INTEGER(startYear)[0];
+  SoilWatDomain.endyr = INTEGER(endYear)[0];
+  SoilWatRun.ModelIn->startyr = SoilWatDomain.startyr;
+  SoilWatRun.ModelIn->endyr = SoilWatDomain.endyr;
 
   SoilWatRun.RunIn.ModelRunIn.elevation = REAL(elevation)[0];
 
-  strcpy(SoilWatRun.WeatherIn.name_prefix, CHAR(STRING_ELT(path, 0)));
-  strcat(SoilWatRun.WeatherIn.name_prefix, "/");
-  strcat(SoilWatRun.WeatherIn.name_prefix, CHAR(STRING_ELT(name_prefix, 0)));
+  strcpy(SoilWatRun.WeatherIn->name_prefix, CHAR(STRING_ELT(path, 0)));
+  strcat(SoilWatRun.WeatherIn->name_prefix, "/");
+  strcat(SoilWatRun.WeatherIn->name_prefix, CHAR(STRING_ELT(name_prefix, 0)));
 
   // read only from files
-  SoilWatRun.WeatherIn.use_weathergenerator_only = FALSE; // no weather generator
-  SoilWatRun.WeatherIn.generateWeatherMethod = 0;
+  SoilWatRun.WeatherIn->use_weathergenerator_only = FALSE; // no weather generator
+  SoilWatRun.WeatherIn->generateWeatherMethod = 0;
 
-  SoilWatRun.WeatherIn.use_cloudCoverMonthly = FALSE; // don't interpolate monthly values
-  SoilWatRun.WeatherIn.use_windSpeedMonthly = FALSE; // don't interpolate monthly values
-  SoilWatRun.WeatherIn.use_humidityMonthly = FALSE; // don't interpolate monthly values
+  SoilWatRun.WeatherIn->use_cloudCoverMonthly = FALSE; // don't interpolate monthly values
+  SoilWatRun.WeatherIn->use_windSpeedMonthly = FALSE; // don't interpolate monthly values
+  SoilWatRun.WeatherIn->use_humidityMonthly = FALSE; // don't interpolate monthly values
+  SoilWatRun.WeatherIn->use_shortWaveRadMonthly = FALSE; // don't use monthly values
   for (i = 0; i < MAX_MONTHS; i++) {
     SoilWatRun.RunIn.SkyRunIn.cloudcov[i] = SW_MISSING;
     SoilWatRun.RunIn.SkyRunIn.windspeed[i] = SW_MISSING;
     SoilWatRun.RunIn.SkyRunIn.r_humidity[i] = SW_MISSING;
+    SoilWatRun.RunIn.SkyRunIn.shortWaveRad[i] = SW_MISSING;
   }
 
   for (i = 0; i < MAX_INPUT_COLUMNS; i++) {
-    SoilWatRun.WeatherIn.dailyInputFlags[i] = xdif[i] ? swTRUE : swFALSE;
+    SoilWatRun.WeatherIn->dailyInputFlags[i] = xdif[i] ? swTRUE : swFALSE;
   };
 
   set_dailyInputIndices(
-    SoilWatRun.WeatherIn.dailyInputFlags,
-    SoilWatRun.WeatherIn.dailyInputIndices,
-    &SoilWatRun.WeatherIn.n_input_forcings
+    SoilWatRun.WeatherIn->dailyInputFlags,
+    SoilWatRun.WeatherIn->dailyInputIndices,
+    &SoilWatRun.WeatherIn->n_input_forcings
   );
 
   check_and_update_dailyInputFlags(
-    SoilWatRun.WeatherIn.use_cloudCoverMonthly,
-    SoilWatRun.WeatherIn.use_humidityMonthly,
-    SoilWatRun.WeatherIn.use_windSpeedMonthly,
-    SoilWatRun.WeatherIn.dailyInputFlags,
+    SoilWatRun.WeatherIn->use_cloudCoverMonthly,
+    SoilWatRun.WeatherIn->use_humidityMonthly,
+    SoilWatRun.WeatherIn->use_windSpeedMonthly,
+    SoilWatRun.WeatherIn->use_shortWaveRadMonthly,
+    SoilWatRun.WeatherIn->dailyInputFlags,
     &local_LogInfo
   );
   if(local_LogInfo.stopRun) {
@@ -883,20 +1036,24 @@ SEXP rSW2_readAllWeatherFromDisk(
 
   // no monthly scaling
   for (i = 0; i < MAX_MONTHS; i++) {
-    SoilWatRun.WeatherIn.scale_precip[i] = 1;
-    SoilWatRun.WeatherIn.scale_temp_max[i] = 0;
-    SoilWatRun.WeatherIn.scale_temp_min[i] = 0;
-    SoilWatRun.WeatherIn.scale_skyCover[i] = 0;
-    SoilWatRun.WeatherIn.scale_wind[i] = 1;
-    SoilWatRun.WeatherIn.scale_rH[i] = 0;
-    SoilWatRun.WeatherIn.scale_actVapPress[i] = 1;
-    SoilWatRun.WeatherIn.scale_shortWaveRad[i] = 1;
+    SoilWatRun.WeatherIn->scale_precip[i] = 1;
+    SoilWatRun.WeatherIn->scale_temp_max[i] = 0;
+    SoilWatRun.WeatherIn->scale_temp_min[i] = 0;
+    SoilWatRun.WeatherIn->scale_skyCover[i] = 0;
+    SoilWatRun.WeatherIn->scale_wind[i] = 1;
+    SoilWatRun.WeatherIn->scale_rH[i] = 0;
+    SoilWatRun.WeatherIn->scale_actVapPress[i] = 1;
+    SoilWatRun.WeatherIn->scale_shortWaveRad[i] = 1;
   }
 
   // Requested fixes of weather values
   for (i = 0; i < NFIXWEATHER; i++) {
-    SoilWatRun.WeatherIn.fixWeatherData[i] = xfix[i] ? swTRUE : swFALSE;
+    SoilWatRun.WeatherIn->fixWeatherData[i] = xfix[i] ? swTRUE : swFALSE;
   }
+
+  // Convention of daily relative humidity inputs
+  SoilWatRun.WeatherIn->isRelHumidInputOverIce =
+    LOGICAL(isRelHumidInputOverIce)[0] ? swTRUE : swFALSE;
 
 
     // Read weather data
@@ -904,14 +1061,14 @@ SEXP rSW2_readAllWeatherFromDisk(
     if (debug) sw_printf("'rSW2_readAllWeatherFromDisk': read weather data");
     #endif
     SW_WTH_read(
-        &SoilWatRun.WeatherIn,
+        SoilWatRun.WeatherIn,
         &SoilWatRun.RunIn.weathRunAllHist,
         &SoilWatRun.RunIn.SkyRunIn,
-        &SoilWatRun.ModelIn,
+        SoilWatRun.ModelIn,
         SoilWatRun.RunIn.ModelRunIn.elevation,
         swTRUE,
-        SoilWatRun.ModelSim.cum_monthdays,
-        SoilWatRun.ModelSim.days_in_month,
+        SoilWatRun.ModelSim->cum_monthdays,
+        SoilWatRun.ModelSim->days_in_month,
         &local_LogInfo
     );
     if(local_LogInfo.stopRun) {
@@ -933,10 +1090,10 @@ SEXP rSW2_readAllWeatherFromDisk(
 
     // de-allocate SOILWAT2 memory, but let R handle `p_OUT`
     SW_DOM_deconstruct(&SoilWatDomain);
-    SW_CTL_clear_model(FALSE, &SoilWatRun);
+    SW_CTL_clear_model(FALSE, SoilWatDomain.OutDom.nvar_OUT, &SoilWatRun);
 
     sw_write_warnings("(rlib) ", &local_LogInfo);
-    sw_fail_on_error(&local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;
@@ -1047,7 +1204,7 @@ SEXP sw_consts(void) {
 
   // Output time steps
   // Note: `cSTR2` must agree with SW_Output.c/pd2longstr[]
-  char *cSTR2[] = {"SW_DAY", "SW_WEEK", "SW_MONTH", "SW_YEAR"};
+  char *cSTR2[] = {"SW_DAY", "SW_WEEK", "SW_MONTH", "SW_SEASON", "SW_YEAR"};
 
   // Output aggregation types
   // Note: `cSTR3` must agree with SW_Output.c/styp2str
@@ -1057,7 +1214,7 @@ SEXP sw_consts(void) {
   // Note: `cInF` must agree with SW_Files.h/SW_FileIndex
   char *cInF[] = {
     "eFirst",
-    "eNCIn", "eNCInAtt", "eNCOutVars",
+    "eNCIn", "eNCInAtt", "eNCOutVars", "eNCCache", "eNCSysInfo",
     "eDomain",
     "eModel",
     "eLog",
@@ -1067,8 +1224,8 @@ SEXP sw_consts(void) {
     "eCarbon",
     "eSoilwat",
     "eOutput",
-    "eOutputDaily", "eOutputWeekly", "eOutputMonthly", "eOutputYearly",
-    "eOutputDaily_soil", "eOutputWeekly_soil", "eOutputMonthly_soil", "eOutputYearly_soil"
+    "eOutputDaily", "eOutputWeekly", "eOutputMonthly", "eOutputSeasonal", "eOutputYearly",
+    "eOutputDaily_soil", "eOutputWeekly_soil", "eOutputMonthly_soil", "eOutputSeasonal_soil", "eOutputYearly_soil"
   };
 
 
@@ -1366,7 +1523,7 @@ SEXP rSW2_SWRC_PTF_estimate_parameters(
       UNPROTECT(7);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res_swrcp;
@@ -1497,7 +1654,7 @@ SEXP rSW2_SWRC_check_parameters(SEXP swrc_type, SEXP swrcp) {
       UNPROTECT(numUnprotects);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;
@@ -1671,7 +1828,7 @@ SEXP rSW2_SWRC(
       UNPROTECT(numUnprotects);
 
       sw_write_warnings("(rlib) ", &local_LogInfo);
-      sw_fail_on_error(&local_LogInfo);
+      sw_fail_on_error(rSW2_rank, &local_LogInfo);
   }
 
   return res;

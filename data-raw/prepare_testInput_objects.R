@@ -147,6 +147,44 @@ setTxtInput <- function(filename, tag, value, classic = FALSE) {
   writeLines(fin, con = filename)
 }
 
+# Convert line endings of text files to LF (in place)
+# SOILWAT2 stores some example input files with CRLF line endings, but
+# rSOILWAT2 stores text files with LF (see `.gitattributes`);
+# files are processed as raw bytes (no re-encoding) and
+# binary files (i.e., files that contain NUL bytes, e.g., netCDFs) are skipped
+convertToLF <- function(path) {
+  fnames <- list.files(path, recursive = TRUE, full.names = TRUE)
+
+  for (fname in fnames) {
+    n <- file.size(fname)
+    if (is.na(n) || n == 0L) next
+
+    x <- readBin(fname, what = "raw", n = n)
+    # Byte values: NUL is 0 (`"\0"`), LF is 10 (`"\n"`), CR is 13 (`"\r"`)
+    if (any(x == as.raw(0L))) next # skip binary files (contain NUL)
+
+    ids_cr <- which(x == as.raw(13L)) # positions of CR
+    if (length(ids_cr) == 0L) next
+
+    # Convert CRLF to LF (remove CR if followed by LF)
+    ids_crlf <- ids_cr[ids_cr < n & x[ids_cr + 1L] == as.raw(10L)]
+    if (length(ids_crlf) > 0L) {
+      writeBin(x[-ids_crlf], con = fname)
+    }
+  }
+
+  invisible(path)
+}
+
+toggleSeasonalOutput <- function(path, activate = FALSE) {
+  setTxtInput(
+    filename = file.path(path, "Input", "outsetup.in"),
+    tag = "TIMESTEP",
+    value = if (isTRUE(activate)) "dy wk mo sn yr" else "dy wk mo yr",
+    classic = FALSE
+  )
+}
+
 toggleWeatherGenerator <- function(path, activate = FALSE) {
   ftmp <- file.path(path, "Input", "weathsetup.in")
   fin <- readLines(ftmp)
@@ -332,10 +370,14 @@ for (it in seq_along(tests)) {
     to = dir_ex
   )
 
+  convertToLF(dir_ex)
+
 
 
   #--- Modify input files for tests ------
   #--- * example1: default run ------
+  # turn off seasonal output (for rSOILWAT2 tests backwards compatibility)
+  toggleSeasonalOutput(dir_ex, activate = FALSE)
 
   #--- * example2: use Markov weather generator ------
   if (define_ex[it, "WeatherGenerator"]) {
@@ -501,10 +543,10 @@ for (it in seq_along(tests)) {
     )
   }
 
-
   #--- Run rSOILWAT2 with yearly output and save it as reference output
   if (!rSOILWAT2::swWeather_UseMarkov(sw_input)) {
-    rSOILWAT2::swOUT_TimeStepsForEveryKey(sw_input) <- 3
+    # yearly is rSW2_glovars[["kSOILWAT2"]][["kINT"]][["SW_OUTNPERIODS"]] - 1
+    rSOILWAT2::swOUT_TimeStepsForEveryKey(sw_input) <- 4L
 
     rdy <- rSOILWAT2::sw_exec(
       inputData = sw_input,

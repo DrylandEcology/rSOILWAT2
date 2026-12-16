@@ -609,3 +609,220 @@ test_that("Weather data scaling", {
     expect_false(isTRUE(all.equal(res@SWCBULK@Day, ref@SWCBULK@Day)))
   }
 })
+
+
+test_that("Weather scaling is applied exactly once", {
+  # Regression test: weather of a year was finalized (and thus
+  # scaled) again on every visit, e.g., during spin-up
+  swin <- rSOILWAT2::sw_exampleData
+  yrs <- seq.int(
+    swYears_StartYear(swin),
+    length.out = 3L
+  )
+  swYears_StartYear(swin) <- min(yrs)
+  swYears_EndYear(swin) <- max(yrs)
+
+  wd <- get_WeatherHistory(swin)
+  wd <- wd[as.character(yrs)]
+  raw <- dbW_weatherData_to_dataframe(wd)
+
+  add_tmax <- 2.0
+  add_tmin <- -1.0
+  mult_ppt <- 1.5
+
+  swScaled <- swin
+  mp <- swWeather_MonScalingParams(swScaled)
+  mp[, "MaxT"] <- mp[, "MaxT"] + add_tmax
+  mp[, "MinT"] <- mp[, "MinT"] + add_tmin
+  mp[, "PPT"] <- mp[, "PPT"] * mult_ppt
+  swWeather_MonScalingParams(swScaled) <- mp
+
+  spinupSettings <- list(
+    none = FALSE,
+    spinup = TRUE
+  )
+
+  for (k in seq_along(spinupSettings)) {
+    x <- swScaled
+    if (spinupSettings[[k]]) {
+      # spin-up repeatedly visits the same year(s)
+      swSpinup_SpinupActive(x) <- TRUE
+      swSpinup_SpinupMode(x) <- 2L
+      swSpinup_SpinupScope(x) <- 1L
+      swSpinup_SpinupDuration(x) <- 3L
+    }
+
+    # Weather used by a simulation run
+    res <- sw_exec(
+      inputData = x,
+      weatherList = wd
+    )
+    tmp <- res@TEMP@Day
+    ppt <- res@PRECIP@Day
+
+    expect_equal(
+      tmp[, "max_C"],
+      raw[, "Tmax_C"] + add_tmax,
+      info = names(spinupSettings)[[k]]
+    )
+    expect_equal(
+      tmp[, "min_C"],
+      raw[, "Tmin_C"] + add_tmin,
+      info = names(spinupSettings)[[k]]
+    )
+    expect_equal(
+      ppt[, "ppt"],
+      raw[, "PPT_cm"] * mult_ppt,
+      info = names(spinupSettings)[[k]]
+    )
+  }
+})
+
+
+test_that("Mean monthly shortwave radiation", {
+  swin <- rSOILWAT2::sw_exampleData
+
+  #--- Class methods
+  expect_false(swin@weather@use_shortWaveRadMonthly)
+  rsds <- swCloud_ShortWR(swin)
+  expect_length(rsds, 12L)
+  expect_identical(rsds, swCloud_ShortWR(get_swCloud(swin)))
+  expect_identical(unname(rsds), unname(swin@cloud@Cloud["ShortWR", ]))
+
+  swc <- get_swCloud(swin)
+  swCloud_ShortWR(swc) <- 2 * rsds
+  expect_identical(swCloud_ShortWR(swc), 2 * rsds)
+  swCloud_ShortWR(swin) <- 2 * rsds
+  expect_identical(swCloud_ShortWR(swin), 2 * rsds)
+  swCloud_ShortWR(swin) <- rsds
+
+  # Validity: no negative values (but missing values are allowed)
+  expect_error(swCloud_ShortWR(swc) <- -rsds, "ShortWR")
+  swCloud_ShortWR(swc) <- NA_real_
+  expect_true(validObject(swc))
+
+  # Validity: `desc_rsds` is required if monthly radiation is used
+  sww <- get_swWeather(swin)
+  sww@use_shortWaveRadMonthly <- TRUE
+  sww@desc_rsds <- NA_integer_
+  expect_error(validObject(sww), "use_shortWaveRadMonthly")
+
+
+  #--- Simulations
+  ref <- sw_exec(swin, quiet = TRUE)
+
+  # Mean monthly radiation instead of mean monthly cloud cover
+  swin_rsds <- swin
+  swin_rsds@weather@use_shortWaveRadMonthly <- TRUE
+  swin_rsds@weather@desc_rsds <- 0L
+  # Sky cover is not needed if mean monthly shortwave radiation is used
+  swin_rsds@weather@use_cloudCoverMonthly <- FALSE
+  swCloud_SkyCover(swin_rsds)[] <- NA_real_
+
+  res_rsds <- sw_exec(swin_rsds, quiet = TRUE)
+  expect_s4_class(res_rsds, "swOutput")
+  expect_false(isTRUE(all.equal(res_rsds@PET@Day, ref@PET@Day)))
+
+  # Monthly scaling of shortwave radiation applies to mean monthly radiation
+  swin_rsds_scaled <- swin_rsds
+  swWeather_MonScalingParams(swin_rsds_scaled)[, "ShortWR"] <- 0.5
+  res_rsds_scaled <- sw_exec(swin_rsds_scaled, quiet = TRUE)
+  expect_false(
+    isTRUE(all.equal(res_rsds_scaled@PET@Day, res_rsds@PET@Day))
+  )
+
+  # Units/definition of mean monthly radiation (`desc_rsds`) matter
+  swin_rsds_wm2 <- swin_rsds
+  swin_rsds_wm2@weather@desc_rsds <- 1L # flux density [W / m2] over 24 hours
+  # Convert from daily irradiation (MJ per m2) to flux density (W per m2)
+  swCloud_ShortWR(swin_rsds_wm2) <- 1e6 / 86400 * rsds
+  res_rsds_wm2 <- sw_exec(swin_rsds_wm2, quiet = TRUE)
+  expect_equal(res_rsds_wm2@PET@Day, res_rsds@PET@Day, tolerance = 1e-6)
+
+  # Mean monthly radiation must be available if used
+  swin_rsds_missing <- swin_rsds
+  swin_rsds_missing@cloud@Cloud["ShortWR", 6L] <- NA_real_
+  expect_error(sw_exec(swin_rsds_missing, quiet = TRUE))
+
+  # Missing mean monthly radiation is fine if it is not used
+  swin_missing <- swin
+  swCloud_ShortWR(swin_missing)[] <- NA_real_
+  expect_identical(
+    slot(sw_exec(swin_missing, quiet = TRUE), "SWPMATRIC"),
+    slot(ref, "SWPMATRIC")
+  )
+})
+
+
+test_that("Read inputs from files with LOCF imputation of missing weather", {
+  # Reading inputs from files also finalizes daily weather (incl. imputation).
+  # LOCF starts from "yesterday's" values, which must be missing at the start
+  # (not 0); otherwise, variables without daily inputs (here, shortwave
+  # radiation and vapor pressure) are "filled" with 0 every day, each such day
+  # counts toward the LOCF limit, and reading fails on day 4.
+
+  tmp_dir <- tempfile("ex1_locf_")
+  dir.create(tmp_dir)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  file.copy(path_example1, tmp_dir, recursive = TRUE)
+  path_locf <- file.path(tmp_dir, basename(path_example1))
+
+  fws <- file.path(path_locf, "Input", "weathsetup.in")
+  tmp <- readLines(fws)
+  ids <- grep("# 0 = use historical data only", tmp, fixed = TRUE)
+  expect_length(ids, 1L)
+  tmp[ids] <- sub("^[[:digit:]]+", "3", tmp[ids])
+  writeLines(tmp, fws)
+
+  sw_locf <- sw_inputDataFromFiles(
+    dir = path_locf,
+    files.in = file.path(path_locf, "files.in")
+  )
+  expect_s4_class(sw_locf, "swInputData")
+
+  # LOCF setting is retained in the R interface
+  expect_true(swWeather_UseLOCF(sw_locf))
+  expect_false(swWeather_UseMarkov(sw_locf))
+  expect_false(swWeather_UseMarkovOnly(sw_locf))
+
+  # Example weather has no missing values: LOCF does not change the simulation
+  sw_hist <- sw_locf
+  swWeather_UseLOCF(sw_hist) <- FALSE
+  expect_identical(
+    slot(sw_exec(inputData = sw_locf, quiet = TRUE), "SWPMATRIC"),
+    slot(sw_exec(inputData = sw_hist, quiet = TRUE), "SWPMATRIC")
+  )
+})
+
+
+test_that("Weather imputation methods are mutually exclusive", {
+  sww <- swWeather()
+  expect_false(swWeather_UseLOCF(sww))
+  expect_false(swWeather_UseLOCF(rSOILWAT2::sw_exampleData))
+
+  swWeather_UseLOCF(sww) <- TRUE
+  expect_true(swWeather_UseLOCF(sww))
+  expect_false(swWeather_UseMarkov(sww))
+  expect_false(swWeather_UseMarkovOnly(sww))
+
+  swWeather_UseMarkov(sww) <- TRUE
+  expect_true(swWeather_UseMarkov(sww))
+  expect_false(swWeather_UseLOCF(sww))
+
+  swWeather_UseLOCF(sww) <- TRUE
+  swWeather_UseMarkovOnly(sww) <- TRUE
+  expect_true(swWeather_UseMarkov(sww))
+  expect_true(swWeather_UseMarkovOnly(sww))
+  expect_false(swWeather_UseLOCF(sww))
+
+  # Methods for class `swInputData`
+  sw_in <- rSOILWAT2::sw_exampleData
+  swWeather_UseLOCF(sw_in) <- TRUE
+  expect_true(swWeather_UseLOCF(sw_in))
+  expect_false(swWeather_UseMarkov(sw_in))
+
+  # Validity: LOCF and weather generator cannot both be turned on
+  sww@use_LOCF <- TRUE
+  expect_type(validObject(sww, test = TRUE), "character")
+  expect_error(validObject(sww), "cannot both be TRUE")
+})

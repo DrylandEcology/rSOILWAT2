@@ -873,6 +873,14 @@ setMethod(
 #' @rdname swInputData-class
 #' @export
 setMethod(
+  "swWeather_UseLOCF",
+  signature = "swInputData",
+  function(object) swWeather_UseLOCF(object@weather)
+)
+
+#' @rdname swInputData-class
+#' @export
+setMethod(
   "swWeather_UseSnow",
   signature = "swInputData",
   function(object) swWeather_UseSnow(object@weather)
@@ -949,6 +957,17 @@ setReplaceMethod(
   signature = "swInputData",
   function(object, value) {
     swWeather_UseMarkov(object@weather) <- as.logical(value)
+    object
+  }
+)
+
+#' @rdname swInputData-class
+#' @export
+setReplaceMethod(
+  "swWeather_UseLOCF",
+  signature = "swInputData",
+  function(object, value) {
+    swWeather_UseLOCF(object@weather) <- as.logical(value)
     object
   }
 )
@@ -1034,6 +1053,14 @@ setMethod(
 
 #' @rdname swInputData-class
 #' @export
+setMethod(
+  "swCloud_ShortWR",
+  signature = "swInputData",
+  function(object) swCloud_ShortWR(object@cloud)
+)
+
+#' @rdname swInputData-class
+#' @export
 setReplaceMethod(
   "set_swCloud",
   signature = "swInputData",
@@ -1094,6 +1121,17 @@ setReplaceMethod(
   signature = "swInputData",
   function(object, value) {
     swCloud_RainEvents(object@cloud) <- value
+    object
+  }
+)
+
+#' @rdname swInputData-class
+#' @export
+setReplaceMethod(
+  "swCloud_ShortWR",
+  signature = "swInputData",
+  function(object, value) {
+    swCloud_ShortWR(object@cloud) <- value
     object
   }
 )

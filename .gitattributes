@@ -1,0 +1,15 @@
+# Normalize line endings: store text files with LF in the repository
+# and check them out with LF on all platforms (including Windows).
+* text=auto eol=lf
+
+# Binary files: never modify line endings
+*.rds binary
+*.rda binary
+*.RData binary
+*.nc binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.pdf binary
+*.gz binary
+*.zip binary

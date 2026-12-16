@@ -23,7 +23,7 @@
 
 
 ########################CLOUD DATA################################
-# TODO: consider individual slots for each row of the 5 x 12 matrix
+# TODO: consider individual slots for each row of the 6 x 12 matrix
 
 #' Class \code{"swCloud"}
 #'
@@ -41,6 +41,23 @@
 #'  \code{rSOILWAT2::sw_exampleData}
 #'  (i.e., the \pkg{SOILWAT2} "testing" defaults) are copied.
 #'
+#' @section Details:
+#' Slot `"Cloud"` is a matrix with 12 columns (months) and
+#' six rows of mean monthly values:
+#'   * `"SkyCoverPCT"`: sky cover (percent)
+#'   * `"WindSpeed_m/s"`: wind speed (m s-1)
+#'   * `"HumidityPCT"`: relative humidity (percent)
+#'   * `"SnowDensity_kg/m^3"`: snow density (kg m-3)
+#'   * `"RainEvents_per_day"`: number of precipitation events per day
+#'   * `"ShortWR"`: downward surface shortwave radiation
+#'     (units and definition as described by slot `"desc_rsds"` of
+#'     [`swWeather-class`])
+#'
+#' Sky cover, wind speed, relative humidity, and shortwave radiation are used
+#' (and validated by `SOILWAT2`) only if the corresponding mean monthly flag
+#' of [`swWeather-class`] is turned on
+#' (e.g., slot `"use_shortWaveRadMonthly"`); otherwise, values may be missing.
+#'
 #' @seealso \code{\linkS4class{swInputData}}
 #'
 #' @examples
@@ -48,6 +65,7 @@
 #' x <- new("swCloud")
 #' x <- swCloud()
 #'
+#' @md
 #' @name swCloud-class
 #' @export
 setClass(
@@ -56,11 +74,11 @@ setClass(
   prototype = list(
     Cloud = array(
       NA_real_,
-      dim = c(5, 12),
+      dim = c(6, 12),
       dimnames = list(
         c(
           "SkyCoverPCT", "WindSpeed_m/s", "HumidityPCT", "SnowDensity_kg/m^3",
-          "RainEvents_per_day"
+          "RainEvents_per_day", "ShortWR"
         ),
         c(
           "January", "February", "March", "April", "May", "June",
@@ -78,11 +96,11 @@ setValidity(
     val <- TRUE
     temp <- dim(object@Cloud)
 
-    if (temp[1] != 5) {
+    if (temp[1] != 6) {
       msg <- paste(
-        "@Cloud must have exactly 5 rows corresponding to",
+        "@Cloud must have exactly 6 rows corresponding to",
         "SkyCoverPCT, WindSpeed_m/s, HumidityPCT,",
-        "SnowDensity_kg/m^3, and RainEvents_per_day"
+        "SnowDensity_kg/m^3, RainEvents_per_day, and ShortWR"
       )
       val <- if (isTRUE(val)) msg else c(val, msg)
     }
@@ -116,6 +134,15 @@ setValidity(
 
     if (!all(is.na(object@Cloud[5, ])) && any(object@Cloud[5, ] < 1)) {
       msg <- "@Cloud['RainEvents_per_day', ] must be values >= 1."
+      val <- if (isTRUE(val)) msg else c(val, msg)
+    }
+
+    if (
+      temp[1] >= 6 &&
+        !all(is.na(object@Cloud[6, ])) &&
+        any(object@Cloud[6, ] < 0, na.rm = TRUE)
+    ) {
+      msg <- "@Cloud['ShortWR', ] must be values >= 0."
       val <- if (isTRUE(val)) msg else c(val, msg)
     }
 
@@ -175,6 +202,9 @@ setMethod("swCloud_SnowDensity", "swCloud", function(object) object@Cloud[4, ])
 #' @rdname swCloud-class
 #' @export
 setMethod("swCloud_RainEvents", "swCloud", function(object) object@Cloud[5, ])
+#' @rdname swCloud-class
+#' @export
+setMethod("swCloud_ShortWR", "swCloud", function(object) object@Cloud[6, ])
 
 #' @rdname swCloud-class
 #' @export
@@ -245,6 +275,47 @@ setReplaceMethod(
   function(object, value) {
     object@Cloud[5, ] <- value
     validObject(object)
+    object
+  }
+)
+
+#' @rdname swCloud-class
+#' @export
+setReplaceMethod(
+  "swCloud_ShortWR",
+  signature = "swCloud",
+  function(object, value) {
+    object@Cloud[6, ] <- value
+    validObject(object)
+    object
+  }
+)
+
+
+#' @rdname sw_upgrade
+setMethod(
+  "sw_upgrade",
+  signature = "swCloud",
+  definition = function(object, verbose = FALSE) {
+    tmp <- try(validObject(object), silent = TRUE)
+    if (inherits(tmp, "try-error")) {
+      if (verbose) {
+        message("Upgrading object of class `swCloud`.")
+      }
+
+      #--- Add missing rows (as missing values)
+      def <- new("swCloud")
+      rns_exp <- rownames(def@Cloud)
+      rns_has <- intersect(rownames(object@Cloud), rns_exp)
+
+      res <- def@Cloud
+      res[rns_has, ] <- object@Cloud[rns_has, ]
+      object@Cloud <- res
+
+      #--- Check validity and return
+      validObject(object)
+    }
+
     object
   }
 )

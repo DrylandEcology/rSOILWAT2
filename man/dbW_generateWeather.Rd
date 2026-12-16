@@ -13,7 +13,8 @@ dbW_generateWeather(
   imputation_span = 5L,
   return_weatherDF = FALSE,
   digits = NA,
-  seed = NULL
+  seed = NULL,
+  method = c("markov", "locf")
 )
 }
 \arguments{
@@ -43,10 +44,14 @@ for imputation of missing values in estimated weather generator coefficients.}
 weather values (or \code{TRUE} but no rounding if \code{FALSE} or not finite).}
 
 \item{seed}{An integer value or \code{NULL}. See \code{\link[base:set.seed]{base::set.seed()}}.}
+
+\item{method}{A character string. The \code{SOILWAT2} method to impute
+missing values: \code{"markov"}, i.e., the weather generator, or
+\code{"locf"}, i.e., last-observation-carried-forward, see details.}
 }
 \value{
 An updated copy of \code{weatherData} where missing values are imputed
-by the weather generator.
+by the weather generator (or by \code{LOCF}).
 If \code{return_weatherDF} is \code{TRUE}, then the result is converted to a
 data frame where columns represent weather variables.
 If \code{return_weatherDF} is \code{FALSE}, then the result is
@@ -63,6 +68,20 @@ Values are generated for those days where at least one of the implemented
 variables is missing; if any value is missing, then values for that day of
 all implemented variables will be replaced by those produced
 by the weather generator.
+
+If \code{method} is \code{"locf"}, then \code{SOILWAT2} imputes missing values with
+the value of the previous day (last-observation-carried-forward, \code{LOCF};
+corresponding to option 3 of \code{"weathsetup.in"}): missing air temperature,
+cloud cover, wind speed, shortwave radiation, and actual vapor pressure are
+carried forward; missing relative humidity is derived from
+(imputed) actual vapor pressure if available (otherwise carried forward);
+and missing precipitation is set to 0.
+Arguments \code{wgen_coeffs}, \code{imputation_type}, \code{imputation_span}, and \code{seed}
+are not used.
+Values are not carried forward from before the first day,
+i.e., missing values at the start remain missing.
+\code{SOILWAT2} limits \code{LOCF} to at most 3 imputed days per calendar year
+and throws an error if more days require imputation.
 }
 
 \examples{
@@ -117,6 +136,11 @@ compare_weather(
   tag = "Example1-WeatherGenerator"
 )
 unlink(list.files(path), force = TRUE)
+
+## Example 4: impute a few missing values by LOCF
+x4 <- wdata[wdata[, "Year"] == 2005, ]
+x4[c(10, 100, 200), c("Tmax_C", "PPT_cm")] <- NA
+wout4 <- dbW_generateWeather(x4, method = "locf", return_weatherDF = TRUE)
 
 }
 \seealso{

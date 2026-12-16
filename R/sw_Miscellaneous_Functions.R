@@ -125,9 +125,15 @@ calc_SiteClimate <- function(weatherList, year.start = NA, year.end = NA,
 #'
 #' @section Details: \code{name_co2} may contain multiple data set names,
 #'   either as vector of strings, or as names separated by "|".
-#'   Values of the first match are used;
-#'   any missing values are filled in from the second matching column,
+#'   Each name is matched, ignoring case, against the column names of
+#'   \code{tr_CO2a}.
+#'   Values of the first name are used;
+#'   any missing values are filled in from the second name,
 #'   and so forth.
+#'
+#'   A warning is issued if one name matches more than one column;
+#'   these columns are then used in the order in which they occur in
+#'   \code{tr_CO2a}.
 #'
 #' @seealso \code{\link{sw2_tr_CO2a}} for description of data
 #'
@@ -168,9 +174,33 @@ lookup_annual_CO2a <- function(
   name_co2,
   tr_CO2a = rSOILWAT2::sw2_tr_CO2a
 ) {
-  # Locate scenario
-  name_co2 <- paste(name_co2, collapse = "|")
-  scenario_index <- grep(name_co2, colnames(tr_CO2a), ignore.case = TRUE)
+  # Locate scenario(s) in the order of the requested names
+  name_co2 <- unlist(
+    strsplit(name_co2, split = "|", fixed = TRUE)
+  )
+
+  scenario_matches <- lapply(
+    name_co2,
+    grep,
+    x = colnames(tr_CO2a),
+    ignore.case = TRUE
+  )
+
+  for (k in which(lengths(scenario_matches) > 1L)) {
+    warning(
+      "CO2 scenario name ",
+      shQuote(name_co2[[k]]),
+      " matches multiple columns: ",
+      toString(
+        shQuote(
+          colnames(tr_CO2a)[scenario_matches[[k]]]
+        )
+      ),
+      call. = FALSE
+    )
+  }
+
+  scenario_index <- unique(unlist(scenario_matches))
   n_sc <- length(scenario_index)
 
   # Locate years
@@ -201,7 +231,7 @@ lookup_annual_CO2a <- function(
     if (anyNA(scenarioCO2_ppm)) {
       stop(
         "Some requested years have no CO2 values for scenario(s) ",
-        shQuote(name_co2),
+        toString(shQuote(name_co2)),
         call. = FALSE
       )
     }

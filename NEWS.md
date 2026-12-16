@@ -1,4 +1,69 @@
+# rSOILWAT2 v6.7.0-devel
+
+* `SOILWAT2` updated to v8.5.0
+
+## New features
+* New seasonal output time step: MAM (season 1), JJA, SON, DJF.
+* Imputation of missing weather by last-observation-carried-forward (`LOCF`).
+* New option to use mean monthly downward surface shortwave radiation
+  instead of daily inputs.
+
+## Changes to interface
+* The class `"swOUT"` gained a new output time step `"seasonal"`.
+* The class `"swOutput_KEY"` gained a new output time step `"Season"`.
+* The class `"swOutput"` gained a new slot `"sn_nrow"` as well as
+  the new output time step `"Season"` inherited from `"swOutput_KEY"` for
+  each `"outkey"`.
+* Class `"swFiles"` slot `"InFiles"` contains now 31 file names.
+* The class `"swWeather"` gained a new slot `"isRelHumidInputOverIce"`.
+* The class `"swWeather"` gained a new slot `"use_LOCF"` with
+  new methods `swWeather_UseLOCF()`.
+* The class `"swWeather"` gained a new slot `"use_shortWaveRadMonthly"`.
+* The class `"swCloud"` gained a new row `"ShortWR"` (mean monthly
+  downward surface shortwave radiation; units and definition as described
+  by `desc_rsds` of class `"swWeather"`) with new methods `swCloud_ShortWR()`.
+* `sw_meteo_obtain_DayMet()` and `sw_meteo_obtain_SCAN()` return
+  a new element `"use_shortWaveRadMonthly"`.
+* `dbW_generateWeather()` gained a new argument `method` and
+  `dbW_imputeWeather()` gained a new argument `method_wg` to select the
+  weather generator or last-observation-carried-forward.
+* Output rows are now aligned to the calendar of the simulated years,
+  also if `swYears@FDOFY` > 1 or `swYears@EDOEY` < 365:
+  there is one row for every day, week, month, season (except
+  December-February of the last year), and year. Rows of periods that are
+  not output, i.e., days outside the requested simulation period and
+  incomplete weeks, months, seasons, and years, contain their time values
+  and `NA` for all output variables.
+* It is now an error if `swYears@FDOFY` is not a day of the first year or if
+  spinup is requested and `swSpinup@SpinupScope` exceeds the number of
+  complete simulation years (i.e., after excluding partial first or last years).
+
+## Bugfix
+* `dbW_imputeWeather()` with `use_wg = TRUE` now also fills in missing values
+  of other weather variables that `SOILWAT2` derives during weather generation
+  (e.g., vapor pressure from relative humidity on days with generated
+  air temperature), consistent with `dbW_generateWeather()`;
+  observed values are retained. Missing relative humidity is imputed
+  (by new argument `method_missing_rh`) on days with generated air temperature
+  before weather generation if no humidity input is available.
+* `sw_exec()` no longer resets soil temperature output of a successful run
+  by mistake if the previously unprotected error flag was garbage collected.
+* Simulations now end on the last day of the last year requested by
+  `swYears@EDOEY`; values of 365 and 366 represent the last day of the year.
+  Previously, other values were ignored (simulations ended on day 365),
+  `EDOEY = 366` dropped the leap day of a leap end year, and simulations of
+  a single leap year failed with invalid weather inputs.
+* The hemisphere is now derived from latitude (as in `SOILWAT2`),
+  `swYears@isNorth` is ignored and its methods deprecated, and
+  simulations start consistently on `swYears@FDOFY` in both hemispheres.
+* Simulations that estimated vegetation from long-term climate
+  (`swProd2@veg_method` 1) is now estimated once, before the spinup, from
+  weather that is finalized for all instead of the only for the first year.
+
+
 # rSOILWAT2 v6.6.0
+
+* `SOILWAT2` updated to v8.4.0
 
 * Simulation output remains the same as the previous version, but
   output of vegetation establishment is now correct. Additionally,
