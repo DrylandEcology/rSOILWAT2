@@ -63,9 +63,9 @@ LYRDRAIN	lyrdrain	Lyr_<slyr>	cm	ZT	1	percl	water percolation from soil layer	NA	
 HYDRED	hydred_total	total_Lyr_<slyr>	cm	ZT	1	hydredl	hydraulic redistribution from soil layer	NA	mm	double	1	0	dwmsy	time: sum	NA
 HYDRED	hydred	<veg>_Lyr_<slyr>	cm	ZTV	1	hydredlPFT	hydraulic redistribution from soil layer by plant functional type	NA	mm	double	1	0	dwmsy	time: sum	NA
 WETDAY	is_wet	Lyr_<slyr>	1	ZT	1	wet	soil wetness	Count of days if soil layer has any soil moisture held at potential > -1.5 MPa 	1	double	1	0	dwmsy	time: mean	NA
-SOILTEMP	maxLyrTemperature	Lyr_<slyr>_max_C	degC	ZT	1	tslmax	daily maximum soil temperature	Maximum temperature of each soil layer	degC	double	1	0	dwmsy	time: maximum	Not standardized but see tsl
-SOILTEMP	minLyrTemperature	Lyr_<slyr>_min_C	degC	ZT	1	tslmin	daily minimum soil temperature	Minimum temperature of each soil layer	degC	double	1	0	dwmsy	time: minimum	Not standardized but see tsl
-SOILTEMP	avgLyrTemp	Lyr_<slyr>_avg_C	degC	ZT	1	tsl	daily mean soil temperature	Mean temperature of each soil layer	degC	double	1	0	dwmsy	time: mean	CMIP6/CMOR3
+SOILTEMP	maxLyrTemperature	Lyr_<slyr>_max_C	degC	ZT	1	tslmax	daily maximum soil temperature	Daily maximum temperature at the bottom depth of each soil layer	degC	double	1	0	dwmsy	time: maximum	Not standardized but see tsl
+SOILTEMP	minLyrTemperature	Lyr_<slyr>_min_C	degC	ZT	1	tslmin	daily minimum soil temperature	Daily minimum temperature at the bottom depth of each soil layer	degC	double	1	0	dwmsy	time: minimum	Not standardized but see tsl
+SOILTEMP	avgLyrTemp	Lyr_<slyr>_avg_C	degC	ZT	1	tsl	daily mean soil temperature	Daily mean temperature at the bottom depth of each soil layer	degC	double	1	0	dwmsy	time: mean	CMIP6/CMOR3
 FROZEN	lyrFrozen	Lyr_<slyr>	1	ZT	1	frozen	frozen soil	Count of days if soil layer has soil moisture in the solid phase	1	double	1	0	dwmsy	time: mean	Not standardized but see mrfsofr
 DERIVEDSUM	cwd	cwd	cm	T	1	cwd	climatic water deficit	Climatic water deficit (difference between potential evapotranspiration and evapotranspiration)	mm	double	1	0	dwmsy	time: sum	NA
 DERIVEDSUM	ddd5C0SWE30bar000to100cm	ddd5C0SWE30bar000to100cm	degC day	T	1	ddd5C0SWE30bar000to100cm	dry degree-days without snowpack	Degrees above 5 degC on days when there is no snowpack and when all soil moisture is held at a tension of at least 3.0 MPa within 0-100 cm soil depth	degC day	double	1	0	dwmsy	time: sum	NA

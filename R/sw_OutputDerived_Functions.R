@@ -222,6 +222,9 @@ get_evaporation <- function(
 #' @return A named list of length `levels` where elements are
 #' numeric matrices of soil temperature `[C]` with time steps as rows
 #' and (requested) soil surface and soil layers as columns.
+#' Soil layer values are point values at the bottom depth of each soil layer
+#' (they are not averages across the width of a soil layer);
+#' surface values are point values at the soil surface.
 #'
 #' @section Notes:
 #' Requested `soillayers` that are not available in `x` are ignored

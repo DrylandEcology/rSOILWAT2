@@ -41,6 +41,9 @@ not available.}
 A named list of length \code{levels} where elements are
 numeric matrices of soil temperature \verb{[C]} with time steps as rows
 and (requested) soil surface and soil layers as columns.
+Soil layer values are point values at the bottom depth of each soil layer
+(they are not averages across the width of a soil layer);
+surface values are point values at the soil surface.
 }
 \description{
 Extract soil temperature

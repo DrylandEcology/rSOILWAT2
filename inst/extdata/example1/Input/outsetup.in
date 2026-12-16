@@ -85,7 +85,7 @@ TIMESTEP dy wk mo yr    # must be lowercase
        WETDAY     SUM       DY       1     end         wetdays      /* days above swc_wet */
      SNOWPACK     AVG       WK       1     end        snowpack      /* snowpack water equivalent (cm), snowdepth (cm); since snowpack is already summed, use avg - sum sums the sums = nonsense */
       DEEPSWC     SUM       MO       1     end      deep_drain      /* deep drainage into lowest layer (cm) */
-     SOILTEMP     AVG       MO       1     end       temp_soil      /* soil temperature from each soil layer (in celsius) */
+     SOILTEMP     AVG       MO       1     end       temp_soil      /* max, min, and mean soil temperature at the bottom depth of each soil layer (in celsius) */
        FROZEN     AVG       MO       1     end     frozen_soil      /* Frozen state for each soil layer */
        ESTABL     OFF       YR       1     end          estabs      /* yearly establishment results */
    CO2EFFECTS     AVG       DY       1     end      co2effects      /* vegetation CO2-effect (multiplier) for trees, shrubs, forbs, grasses; WUE CO2-effect (multiplier) for trees, shrubs, forbs, grasses */
