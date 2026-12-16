@@ -118,7 +118,8 @@
 1       # Activate (1) / deactivate (0) water-usage efficiency multiplier
 
 CMIP5_historical|CMIP5_RCP85    # Name(s) of CO2 scenario (matching `carbon.in`)
-                                #   (use | to concatenate two names)
+                                #   (use | to concatenate two names;
+                                #   case-insensitive, entire names must match)
 
 
 # --- Soil characterization ---

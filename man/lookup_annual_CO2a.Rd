@@ -23,9 +23,15 @@ Default values are taken from \code{\link{sw2_tr_CO2a}}.}
 \section{Details}{
  \code{name_co2} may contain multiple data set names,
   either as vector of strings, or as names separated by "|".
-  Values of the first match are used;
-  any missing values are filled in from the second matching column,
+  Each name is matched, ignoring case, against the column names of
+  \code{tr_CO2a}.
+  Values of the first name are used;
+  any missing values are filled in from the second name,
   and so forth.
+
+  A warning is issued if one name matches more than one column;
+  these columns are then used in the order in which they occur in
+  \code{tr_CO2a}.
 }
 
 \examples{

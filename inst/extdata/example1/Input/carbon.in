@@ -11,7 +11,9 @@
 #       year/scenario combination, then the program will exit.
 
 # USER: The selection of the CO2 scenario used for a specific run is made via
-#       file `siteparam.in`
+#       file `siteparam.in`: a scenario block is used if its name equals
+#       one of the requested names (case-insensitive; the entire name must
+#       match, e.g., `RCP8` does not match `RCP85`)
 
 # CMIP6
 #   CMIP6_historical
