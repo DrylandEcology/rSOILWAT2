@@ -100,6 +100,329 @@ dbW_getWeatherData_old <- function(Site_id=NULL,lat=NULL,long=NULL,Label=NULL,st
 	return(data)
 }
 
+dbW_estimate_WGen_coefs_old <- function(
+  weatherData,
+  WET_limit_cm = 0,
+  type_cftemp = c("all", "dry", "wet", "none"),
+  propagate_NAs = FALSE,
+  valNA = NULL,
+  imputation_type = c("none", "mean", "locf"),
+  imputation_span = 5L
+) {
+
+  # daily weather data
+  if (
+    inherits(weatherData, "list") &&
+    all(sapply(weatherData, inherits, what = "swWeatherData"))
+  ) {
+    wdata <- data.frame(
+      dbW_weatherData_to_dataframe(weatherData, valNA = valNA)
+    )
+  } else {
+    wdata <- data.frame(
+      set_missing_weather(weatherData, valNA = valNA)
+    )
+  }
+
+  n_days <- nrow(wdata)
+
+  imputation_type <- match.arg(imputation_type)
+
+  na.rm <- !propagate_NAs
+
+  #------ calculate mkv_prob.in
+  icol_day <- grep(
+    "DOY|Day",
+    colnames(wdata),
+    ignore.case = TRUE,
+    value = TRUE
+  )
+
+  #--- calculate WET days
+  wdata[["WET"]] <- wdata[["PPT_cm"]] > WET_limit_cm
+  wdata[["WET_yesterday"]] <- c(wdata[["WET"]][n_days], wdata[["WET"]][-n_days])
+
+
+  #--- calculate WET days that follow a WET day (WW) and
+  #              WET days that follow a DRY day (WD)
+  wdata[["WW"]] <- wdata[["WET"]] & wdata[["WET_yesterday"]]
+  wdata[["WD"]] <- wdata[["WET"]] & !wdata[["WET_yesterday"]]
+
+
+  #--- output container: dataframe for storing mkv_prob.in data
+  doys <- 366  # see SOILWAT2 constant `MAX_DAYS`
+  outs <- c("DOY", "p_W_W", "p_W_D", "PPT_avg", "PPT_sd")
+  mkv_prob <- data.frame(
+    matrix(nrow = doys, ncol = length(outs), dimnames = list(NULL, outs))
+  )
+  mkv_prob[, "DOY"] <- seq_len(doys)
+
+  #--- mean/sd of precipitation across years for doy i if it is a wet day
+  temp <- by(
+    wdata[, c("WET", "PPT_cm")],
+    INDICES = wdata[, icol_day],
+    function(x) {
+      # if `na.rm` is TRUE, then remove NAs in `WET`; if only NAs -> PPT_avg = 0
+      # if `na.rm` is FALSE, then any NA propagates to PPT_avg = NA
+      iswet <- if (na.rm) which(x[, "WET"]) else x[, "WET"]
+      ppt <- x[iswet, "PPT_cm"]
+
+      if (length(ppt) > 0) {
+        c(
+          PPT_avg = mean(ppt, na.rm = na.rm),
+          PPT_sd = stats::sd(ppt, na.rm = na.rm)
+        )
+      } else {
+        # there are no wet days for this DOY; thus PPT = 0
+        c(
+          PPT_avg = 0,
+          PPT_sd = 0
+        )
+      }
+    }
+  )
+  mkv_prob[, c("PPT_avg", "PPT_sd")] <- do.call(rbind, temp)
+
+
+  #--- wetprob = p(wet|wet) = "p_W_W" #nolint
+  #    = probability that it precipitates today if it was wet
+  #      (precipitated) yesterday
+  #    dryprob = p(wet|dry) = "p_W_D" #nolint
+  #    = probability that it precipitates today if it was dry
+  #      (did not precipitate) yesterday
+  temp <- by(
+    wdata[, c("WET", "WET_yesterday", "WW", "WD")],
+    INDICES = wdata[, icol_day],
+    function(x) {
+      # p(wet): probability that today is wet
+      p_W <- mean(x[, "WET"], na.rm = na.rm)
+      # number of DOY = i that follow a wet day
+      n_Wy <- sum(x[, "WET_yesterday"], na.rm = na.rm)
+      # number of DOY = i that follow a dry day
+      n_Dy <- sum(!x[, "WET_yesterday"], na.rm = na.rm)
+
+      c(
+        p_W_W = if (isTRUE(n_Wy > 0)) {
+          # `p(wet|wet)` estimated as the number of years with doy being wet
+          # given previous day is wet divided by the number of years with
+          # the previous day being wet
+          sum(x[, "WW"], na.rm = na.rm) / n_Wy
+        } else {
+          # `p(wet|wet)` approximated with frequency that today is wet for
+          # data where yesterday is never wet (avoid division by zero);
+          # this value is likely near 0 because p(wet yesterday) = 0
+          # and p(wet today) ~ p(wet yesterday)
+          p_W
+        },
+
+        p_W_D = if (isTRUE(n_Dy > 0)) {
+          # `p(wet|dry)` estimated as the number of years with doy being wet
+          # given previous day is dry divided by the number of years with
+          # the previous day being dry
+          sum(x[, "WD"], na.rm = na.rm) / n_Dy
+        } else {
+          # `p(wet|dry)` approximated with frequency that today is wet for
+          # data where yesterday is never dry (avoid division by zero);
+          # this value is likely near 1 because p(wet yesterday) = 1
+          # and p(wet today) ~ p(wet yesterday)
+          p_W
+        }
+      )
+    }
+  )
+
+  mkv_prob[, c("p_W_W", "p_W_D")] <- do.call(rbind, temp)
+
+  #--- Make sure probability values are well formed: 0 <= p <= 1
+  ids_bad0 <- which(mkv_prob[, "p_W_W"] < 0)
+  mkv_prob[ids_bad0, "p_W_W"] <- 0
+
+  ids_bad1 <- which(mkv_prob[, "p_W_W"] > 1)
+  mkv_prob[ids_bad1, "p_W_W"] <- 1
+
+
+  #--- Check that no missing coefficients
+  if (anyNA(mkv_prob)) {
+    ids_baddoy <- mkv_prob[apply(mkv_prob, 1, anyNA), "DOY"]
+
+    msg <- paste0(
+      "values for n = ", length(ids_baddoy),
+      " DOYs: ", toString(ids_baddoy)
+    )
+
+    if (imputation_type == "none") {
+      warning("Insufficient weather data to estimate ", msg, call. = FALSE)
+    } else {
+      message("Impute missing `mkv_prob` ", msg)
+      mkv_prob <- rSW2utils::impute_df(
+        mkv_prob,
+        imputation_type = imputation_type,
+        imputation_span = imputation_span,
+        cyclic = TRUE
+      )
+    }
+  }
+
+
+
+  #------ mkv_covar.in
+
+  type_cftemp <- match.arg(type_cftemp)
+
+  #--- week as interpreted by SOILWAT2 function `Doy2Week`
+  wdata[["WEEK"]] <- 1 + floor((wdata[[icol_day]] - 1) / 7)
+
+  #--- output container: dataframe for storing mkv_cov.in data
+  weeks <- 53 # see SOILWAT2 constant `MAX_WEEKS`
+  outs <- c(
+    "WEEK", "wTmax_C", "wTmin_C",
+    "var_MAX", "cov_MAXMIN", "cov_MINMAX", "var_MIN",
+    "CF_Tmax_wet", "CF_Tmax_dry", "CF_Tmin_wet", "CF_Tmin_dry"
+  )
+  mkv_cov <- data.frame(
+    matrix(nrow = weeks, ncol = length(outs), dimnames = list(NULL, outs))
+  )
+
+
+  #--- Aggregate for each week
+  mkv_cov[, "WEEK"] <- seq_len(weeks)
+
+  # Average weekly temperature values
+  mkv_cov[, "wTmax_C"] <- tapply(
+    wdata[["Tmax_C"]],
+    wdata[["WEEK"]],
+    mean,
+    na.rm = na.rm
+  )
+
+  mkv_cov[, "wTmin_C"] <- tapply(
+    wdata[["Tmin_C"]],
+    wdata[["WEEK"]],
+    mean,
+    na.rm = na.rm
+  )
+
+  # Variance-covariance values among maximum and minimum temperature
+  temp <- by(
+    wdata[, c("Tmax_C", "Tmin_C")],
+    wdata[["WEEK"]],
+    stats::cov,
+    use = if (na.rm) "na.or.complete" else "everything"
+  )
+  temp <- sapply(temp, function(x) c(x[1, 1], x[1, 2], x[2, 1], x[2, 2]))
+
+  mkv_cov[, "var_MAX"] <- temp[1, ]
+  mkv_cov[, "cov_MAXMIN"] <- temp[2, ]
+  mkv_cov[, "cov_MINMAX"] <- temp[3, ]
+  mkv_cov[, "var_MIN"] <- temp[4, ]
+
+
+  #--- Temperature correction factors (delta values)
+  if (type_cftemp != "none") {
+    # Used to correct random temperature values based on average conditions
+    # if that target day is wet or dry (e.g., overcast weather tends to
+    # increase minimum daily temperature and decrease maximum daily tempature)
+    temp <- by(
+      wdata[, c("WET", "Tmax_C", "Tmin_C")],
+      INDICES = wdata[, "WEEK"],
+      function(x) {
+        # if `na.rm` is TRUE, then consider `WET` = NA as FALSE
+        # if `na.rm` is FALSE, then propagate NAs in `WET`: neither wet nor dry
+        iswet <- if (na.rm) {
+          which_wet <- which(x[, "WET"]) # numeric vector
+          out <- rep(FALSE, length(x[, "WET"]))
+          # only days where 'WET' is TRUE are considered wet
+          out[which_wet] <- TRUE
+          out # logical vector same length as x[, "WET"]
+        } else {
+          x[, "WET"] # logical vector
+        }
+
+        isanywet <- isTRUE(any(iswet, na.rm = na.rm))
+
+        # previously isdry became all FALSE if na.rm = TRUE (because then iswet
+        # was numeric  vector with all positive digits)
+        isdry <- !iswet
+        isanydry <- isTRUE(any(isdry, na.rm = na.rm))
+
+        # if no wet/dry days in week of year, then use overall mean instead
+        # of conditional mean (i.e., given wet/dry)
+        c(
+          Tmax_mean_wet = if (isanywet) {
+          mean(x[iswet, "Tmax_C"], na.rm = na.rm)
+        } else {
+          mean(x[, "Tmax_C"], na.rm = na.rm)
+        },
+          Tmax_mean_dry = if (isanydry) {
+          mean(x[isdry, "Tmax_C"], na.rm = na.rm)
+        } else {
+          mean(x[, "Tmax_C"], na.rm = na.rm)
+        },
+          Tmin_mean_wet = if (isanywet) {
+          mean(x[iswet, "Tmin_C"], na.rm = na.rm)
+        } else {
+          mean(x[, "Tmin_C"], na.rm = na.rm)
+        },
+          Tmin_mean_dry = if (isanydry) {
+          mean(x[isdry, "Tmin_C"], na.rm = na.rm)
+        } else {
+          mean(x[, "Tmin_C"], na.rm = na.rm)
+        }
+        )
+      }
+    )
+    temp <- do.call(rbind, temp)
+
+    if (type_cftemp %in% c("all", "wet")) {
+      mkv_cov[, "CF_Tmax_wet"] <- temp[, "Tmax_mean_wet"] - mkv_cov[, "wTmax_C"]
+      mkv_cov[, "CF_Tmin_wet"] <- temp[, "Tmin_mean_wet"] - mkv_cov[, "wTmin_C"]
+    } else {
+      mkv_cov[, "CF_Tmax_wet"] <- 0
+      mkv_cov[, "CF_Tmin_wet"] <- 0
+    }
+
+    if (type_cftemp %in% c("all", "dry")) {
+      mkv_cov[, "CF_Tmax_dry"] <- temp[, "Tmax_mean_dry"] - mkv_cov[, "wTmax_C"]
+      mkv_cov[, "CF_Tmin_dry"] <- temp[, "Tmin_mean_dry"] - mkv_cov[, "wTmin_C"]
+    } else {
+      mkv_cov[, "CF_Tmax_dry"] <- 0
+      mkv_cov[, "CF_Tmin_dry"] <- 0
+    }
+
+  } else {
+    mkv_cov[, "CF_Tmax_wet"] <- 0
+    mkv_cov[, "CF_Tmax_dry"] <- 0
+    mkv_cov[, "CF_Tmin_wet"] <- 0
+    mkv_cov[, "CF_Tmin_dry"] <- 0
+  }
+
+
+  #--- Check that no missing coefficients
+  if (anyNA(mkv_cov)) {
+    ids_badweek <- mkv_cov[apply(mkv_cov, 1, anyNA), "WEEK"]
+
+    msg <- paste0(
+      "values for n = ", length(ids_badweek),
+      " weeks: ", toString(ids_badweek)
+    )
+
+    if (imputation_type == "none") {
+      warning("Insufficient weather data to estimate ", msg, call. = FALSE)
+    } else {
+      message("Impute missing `mkv_cov` ", msg, call. = FALSE)
+      mkv_cov <- rSW2utils::impute_df(
+        mkv_cov,
+        imputation_type = imputation_type,
+        imputation_span = imputation_span,
+        cyclic = TRUE
+      )
+    }
+  }
+
+
+  list(mkv_woy = mkv_cov, mkv_doy = mkv_prob)
+}
+
 dbW_addWeatherData_old <- function(Site_id=NULL, lat=NULL, long=NULL, weatherFolderPath=NULL, weatherData=NULL, label=NULL, ScenarioName="Current") {
 	.Deprecated("dbW_addWeatherData")
 	stopifnot(dbW_IsValid())

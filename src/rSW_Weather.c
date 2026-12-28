@@ -665,6 +665,7 @@ static void rSW2_setAllWeather(
             fixWeatherData,
             isRelHumidInputOverIce,
             tempWeatherHist,
+            swFALSE,
             elevation,
             0,
             allHist,
@@ -674,6 +675,57 @@ static void rSW2_setAllWeather(
 
 freeTempWeather:
     deallocate_temp_weather(n_years, &tempWeatherHist);
+}
+
+
+void rSW2_set_weather_history(
+    SEXP weatherList,
+    SW_WEATHER_HIST **allHist,
+    TimeInt startYear,
+    unsigned int n_years,
+    LOG_INFO *LogInfo
+) {
+    Bool dailyInputFlags[MAX_INPUT_COLUMNS];
+    Bool fixWeatherData[NFIXWEATHER];
+    double cloudcov[MAX_MONTHS] = {0};
+    double windspeed[MAX_MONTHS] = {0};
+    double r_humidity[MAX_MONTHS] = {0};
+    int index;
+
+    for (index = 0; index < MAX_INPUT_COLUMNS; index++) {
+        dailyInputFlags[index] = swFALSE;
+    }
+    dailyInputFlags[TEMP_MAX] = swTRUE;
+    dailyInputFlags[TEMP_MIN] = swTRUE;
+    dailyInputFlags[PPT] = swTRUE;
+
+    for (index = 0; index < NFIXWEATHER; index++) {
+        fixWeatherData[index] = swTRUE;
+    }
+
+    SW_WTH_allocateAllWeather(allHist, n_years, LogInfo);
+    if (LogInfo->stopRun) {
+        return;
+    }
+
+    rSW2_setAllWeather(
+        weatherList,
+        *allHist,
+        startYear,
+        n_years,
+        swFALSE,
+        swFALSE,
+        swFALSE,
+        swFALSE,
+        dailyInputFlags,
+        fixWeatherData,
+        swFALSE,
+        cloudcov,
+        windspeed,
+        r_humidity,
+        0.,
+        LogInfo
+    );
 }
 
 

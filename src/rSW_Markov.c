@@ -22,12 +22,15 @@
 #include "SOILWAT2/include/generic.h"
 #include "SOILWAT2/include/filefuncs.h"
 #include "SOILWAT2/include/Times.h"
+#include "SOILWAT2/include/myMemory.h"
+#include "SOILWAT2/include/SW_Main_lib.h"
 
 #include "SOILWAT2/include/SW_Files.h"
 #include "SOILWAT2/include/SW_Weather.h"
 #include "SOILWAT2/include/SW_Markov.h"
 
 #include "rSW_Markov.h"
+#include "rSW_Weather.h"
 #include "SW_R_lib.h"
 
 #include <R.h>
@@ -40,6 +43,10 @@
 /* --------------------------------------------------- */
 
 static char *cSW_MKV[] = { "Prob", "Conv" };
+
+static double valueOrNA(double value) {
+	return missing(value) ? NA_REAL : value;
+}
 
 
 
@@ -117,10 +124,10 @@ SEXP onGet_MKV_prob(void) {
 
 	for (i = 0; i < MAX_DAYS; i++) {
 		p_MKV_prob[i + MAX_DAYS * 0] = (i + 1);       // Day of year
-		p_MKV_prob[i + MAX_DAYS * 1] = v->wetprob[i]; // probability of being wet today given a wet yesterday
-		p_MKV_prob[i + MAX_DAYS * 2] = v->dryprob[i]; // probability of being wet today given a dry yesterday
-		p_MKV_prob[i + MAX_DAYS * 3] = v->avg_ppt[i]; // mean precip (cm) of wet days
-		p_MKV_prob[i + MAX_DAYS * 4] = v->std_ppt[i]; // std dev. for precip of wet days
+		p_MKV_prob[i + MAX_DAYS * 1] = valueOrNA(v->wetprob[i]); // probability of being wet today given a wet yesterday
+		p_MKV_prob[i + MAX_DAYS * 2] = valueOrNA(v->dryprob[i]); // probability of being wet today given a dry yesterday
+		p_MKV_prob[i + MAX_DAYS * 3] = valueOrNA(v->avg_ppt[i]); // mean precip (cm) of wet days
+		p_MKV_prob[i + MAX_DAYS * 4] = valueOrNA(v->std_ppt[i]); // std dev. for precip of wet days
 	}
 
 	PROTECT(MKV_prob_names = allocVector(VECSXP, 2));
@@ -174,16 +181,16 @@ SEXP onGet_MKV_conv(void) {
 
 	for (i = 0; i < MAX_WEEKS; i++) {
 		p_MKV_conv[i + MAX_WEEKS * 0] = (i + 1);
-		p_MKV_conv[i + MAX_WEEKS * 1] = v->u_cov[i][0];       // mean weekly maximum daily temp
-		p_MKV_conv[i + MAX_WEEKS * 2] = v->u_cov[i][1];       // mean weekly minimum daily temp
-		p_MKV_conv[i + MAX_WEEKS * 3] = v->v_cov[i][0][0];    // mean weekly variance of maximum daily temp
-		p_MKV_conv[i + MAX_WEEKS * 4] = v->v_cov[i][0][1];    // mean weekly covariance of min/max daily temp
-		p_MKV_conv[i + MAX_WEEKS * 5] = v->v_cov[i][1][0];    // mean weekly covariance of min/max daily temp
-		p_MKV_conv[i + MAX_WEEKS * 6] = v->v_cov[i][1][1];    // mean weekly variance of minimum daily temp
-		p_MKV_conv[i + MAX_WEEKS * 7] = v->cfxw[i];           // correction factor for tmax for wet days
-		p_MKV_conv[i + MAX_WEEKS * 8] = v->cfxd[i];           // correction factor for tmax for dry days
-		p_MKV_conv[i + MAX_WEEKS * 9] = v->cfnw[i];           // correction factor for tmin for wet days
-		p_MKV_conv[i + MAX_WEEKS * 10] = v->cfnd[i];           // correction factor for tmin for dry days
+		p_MKV_conv[i + MAX_WEEKS * 1] = valueOrNA(v->wTempMax[i]);       // mean weekly maximum daily temp
+		p_MKV_conv[i + MAX_WEEKS * 2] = valueOrNA(v->wTempMin[i]);       // mean weekly minimum daily temp
+		p_MKV_conv[i + MAX_WEEKS * 3] = valueOrNA(v->tMaxVar[i]);    // mean weekly variance of maximum daily temp
+		p_MKV_conv[i + MAX_WEEKS * 4] = valueOrNA(v->tMaxMinCovar[i]);    // mean weekly covariance of min/max daily temp
+		p_MKV_conv[i + MAX_WEEKS * 5] = valueOrNA(v->tMaxMinCovar[i]);    // mean weekly covariance of min/max daily temp
+		p_MKV_conv[i + MAX_WEEKS * 6] = valueOrNA(v->tMinVar[i]);    // mean weekly variance of minimum daily temp
+		p_MKV_conv[i + MAX_WEEKS * 7] = valueOrNA(v->cfxw[i]);           // correction factor for tmax for wet days
+		p_MKV_conv[i + MAX_WEEKS * 8] = valueOrNA(v->cfxd[i]);           // correction factor for tmax for dry days
+		p_MKV_conv[i + MAX_WEEKS * 9] = valueOrNA(v->cfnw[i]);           // correction factor for tmin for wet days
+		p_MKV_conv[i + MAX_WEEKS * 10] = valueOrNA(v->cfnd[i]);           // correction factor for tmin for dry days
 	}
 	PROTECT(MKV_conv_names = allocVector(VECSXP, 2));
 	PROTECT(MKV_conv_names_y = allocVector(STRSXP, nitems));
@@ -211,12 +218,12 @@ Bool onSet_MKV_conv(SEXP MKV_conv) {
 	p_MKV_conv = REAL(MKV_conv);
 
 	for (i = 0; i < MAX_WEEKS; i++) {
-		v->u_cov[i][0] = p_MKV_conv[i + MAX_WEEKS * 1];    // mean weekly maximum daily temp
-		v->u_cov[i][1] = p_MKV_conv[i + MAX_WEEKS * 2];    // mean weekly minimum daily temp
-		v->v_cov[i][0][0] = p_MKV_conv[i + MAX_WEEKS * 3]; // mean weekly variance of maximum daily temp
-		v->v_cov[i][0][1] = p_MKV_conv[i + MAX_WEEKS * 4]; // mean weekly covariance of min/max daily temp
-		v->v_cov[i][1][0] = p_MKV_conv[i + MAX_WEEKS * 5]; // mean weekly covariance of min/max daily temp
-		v->v_cov[i][1][1] = p_MKV_conv[i + MAX_WEEKS * 6]; // mean weekly variance of minimum daily temp
+		v->wTempMax[i] = p_MKV_conv[i + MAX_WEEKS * 1];    // mean weekly maximum daily temp
+		v->wTempMin[i] = p_MKV_conv[i + MAX_WEEKS * 2];    // mean weekly minimum daily temp
+		v->tMaxVar[i] = p_MKV_conv[i + MAX_WEEKS * 3]; // mean weekly variance of maximum daily temp
+		v->tMaxMinCovar[i] = p_MKV_conv[i + MAX_WEEKS * 4]; // mean weekly covariance of min/max daily temp
+		v->tMaxMinCovar[i] = p_MKV_conv[i + MAX_WEEKS * 5]; // mean weekly covariance of min/max daily temp
+		v->tMinVar[i] = p_MKV_conv[i + MAX_WEEKS * 6]; // mean weekly variance of minimum daily temp
 		v->cfxw[i] = p_MKV_conv[i + MAX_WEEKS * 7];        // correction factor for tmax for wet days
 		v->cfxd[i] = p_MKV_conv[i + MAX_WEEKS * 8];        // correction factor for tmax for dry days
 		v->cfnw[i] = p_MKV_conv[i + MAX_WEEKS * 9];        // correction factor for tmin for wet days
@@ -224,4 +231,144 @@ Bool onSet_MKV_conv(SEXP MKV_conv) {
 	}
 
 	return TRUE;
+}
+
+SEXP rSW2_MKV_est_wgen_coeffs(
+    SEXP weatherData,
+    SEXP WET_limit_cm,
+    SEXP type_cftemp,
+    SEXP propagate_NAs,
+    SEXP imputation_type,
+    SEXP imputation_span,
+    SEXP startYr,
+    SEXP endYr
+) {
+    double wetLimitCM = asReal(WET_limit_cm);
+    char *typeCFTemp = NULL;
+    char *imputeType = NULL;
+    IntU imputeSpan = (IntU) asInteger(imputation_span);
+    Bool propMissing =
+        (Bool) (asLogical(propagate_NAs) ? swTRUE : swFALSE);
+
+    double *tempVals = NULL;
+    size_t nActiveSites = 1;
+
+    TimeInt startYear = asInteger(startYr);
+    TimeInt endYear = asInteger(endYr);
+    unsigned int nYears;
+
+    SW_WEATHER_HIST *allHist = NULL;
+    SW_WEATHER_HIST *prevPtr = SoilWatRun.RunIn.weathRunAllHist;
+
+    LOG_INFO local_LogInfo;
+    LOG_INFO siteLog;
+
+    SEXP res = NULL;
+
+    TimeInt savedStartYear = SoilWatDomain.startyr;
+    TimeInt savedEndYear = SoilWatDomain.endyr;
+    TimeInt savedEstStartYear =
+        SoilWatDomain.SW_ConstInfo.WeatherIn.estYrStart;
+    TimeInt savedEstEndYear =
+        SoilWatDomain.SW_ConstInfo.WeatherIn.estYrEnd;
+
+    sw_init_logs(current_sw_verbosity, &local_LogInfo);
+    sw_init_logs(current_sw_verbosity, &siteLog);
+
+    typeCFTemp = Str_Dup(CHAR(asChar(type_cftemp)), &local_LogInfo);
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    imputeType = Str_Dup(CHAR(asChar(imputation_type)), &local_LogInfo);
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    if (startYear == NA_INTEGER || endYear == NA_INTEGER ||
+        endYear < startYear) {
+        LogError(
+            &local_LogInfo,
+            LOGERROR,
+            "Weather year range is invalid (%d - %d).",
+            startYear,
+            endYear
+        );
+        goto report;
+    }
+
+    nYears = (unsigned int) (endYear - startYear + 1);
+
+    SoilWatDomain.startyr = startYear;
+    SoilWatDomain.endyr = endYear;
+    SoilWatDomain.SW_ConstInfo.WeatherIn.estYrStart = startYear;
+    SoilWatDomain.SW_ConstInfo.WeatherIn.estYrEnd = endYear;
+
+    rSW2_set_weather_history(
+        weatherData,
+        &allHist,
+        startYear,
+        nYears,
+        &local_LogInfo
+    );
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    SoilWatRun.RunIn.weathRunAllHist = allHist;
+
+    SW_MKV_init_ptrs(&SoilWatRun.MarkovIn);
+    allocateMKV(&SoilWatRun.MarkovIn, &local_LogInfo);
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    SW_MKV_est_weath_gen_coeff(
+        &SoilWatDomain,
+        &SoilWatRun,
+        &SoilWatRun,
+        tempVals,
+        nActiveSites,
+        wetLimitCM,
+        typeCFTemp,
+        imputeType,
+        imputeSpan,
+        propMissing,
+        &siteLog,
+        &local_LogInfo
+    );
+    if (local_LogInfo.stopRun) {
+        goto report;
+    }
+
+    res = onGet_MKV();
+
+report: {
+    if (!isnull(SoilWatRun.MarkovIn.avg_ppt)) {
+        deallocateMKV(&SoilWatRun.MarkovIn);
+    }
+
+    SoilWatRun.RunIn.weathRunAllHist = prevPtr;
+    if (!isnull(allHist)) {
+        deallocateAllWeather(&allHist);
+    }
+
+    SoilWatDomain.startyr = savedStartYear;
+    SoilWatDomain.endyr = savedEndYear;
+    SoilWatDomain.SW_ConstInfo.WeatherIn.estYrStart = savedEstStartYear;
+    SoilWatDomain.SW_ConstInfo.WeatherIn.estYrEnd = savedEstEndYear;
+
+    if (!isnull(typeCFTemp)) {
+        free(typeCFTemp);
+    }
+
+    if (!isnull(imputeType)) {
+        free(imputeType);
+    }
+
+    sw_write_warnings("(rMarkov) ", &local_LogInfo);
+    sw_fail_on_error(rSW2_rank, &local_LogInfo);
+}
+
+    return res;
 }

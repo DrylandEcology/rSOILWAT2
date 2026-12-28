@@ -15,6 +15,11 @@
 7			# Seed random number generator for weather generator (only used if SOILWAT2)
 			# (seed with 0 to use current time)
 
+0                       # Estimate weather generator coefficients from available weather
+none                    # Imputation method to use on missing estimated weather generator coefficients if estimation is enabled (options: none - default, mean)
+
+1980                    # Start year of weather generator coefficient estimations of weather coefficients want to mimic
+2010                    # End year of weather generator coefficient estimations of weather coefficients want to mimic
 
 #--- Flags to fix small problems in weather inputs
 0           # Swap min/max if min > max (air temperature, relative humidity)
