@@ -103,7 +103,7 @@ if a method is turned on.
 
 \section{Mean monthly inputs}{
 
-Mean monthly values (see \code{\link[=swCloud-class]{swCloud}}) are used instead of daily
+Mean monthly values (see \code{\linkS4class{swCloud}}) are used instead of daily
 weather inputs if the corresponding flag is turned on:
 \itemize{
 \item \code{use_cloudCoverMonthly}: sky cover

@@ -430,17 +430,15 @@ exportMethods(swYears_FDOFY)
 exportMethods(swYears_StartYear)
 exportMethods(swYears_isNorth)
 exportMethods(sw_upgrade)
-importFrom(methods,
-  "as<-",
-  "slot<-",
-  as,
-  callNextMethod,
-  getSlots,
-  inheritedSlotNames,
-  new,
-  slot,
-  slotNames,
-  validObject
-)
+importFrom(methods,"as<-")
+importFrom(methods,"slot<-")
+importFrom(methods,as)
+importFrom(methods,callNextMethod)
+importFrom(methods,getSlots)
+importFrom(methods,inheritedSlotNames)
+importFrom(methods,new)
+importFrom(methods,slot)
+importFrom(methods,slotNames)
+importFrom(methods,validObject)
 importFrom(stats,predict)
 useDynLib(rSOILWAT2, .registration = TRUE, .fixes = "C_")

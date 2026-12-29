@@ -50,3 +50,4 @@ LazyData: true
 Language: en-US
 VignetteBuilder: knitr
 Config/roxygen2/version: 8.1.0
+RoxygenNote: 7.3.3

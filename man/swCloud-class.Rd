@@ -80,12 +80,12 @@ six rows of mean monthly values:
 \item \code{"RainEvents_per_day"}: number of precipitation events per day
 \item \code{"ShortWR"}: downward surface shortwave radiation
 (units and definition as described by slot \code{"desc_rsds"} of
-\code{\link[=swWeather-class]{swWeather}})
+\code{\linkS4class{swWeather}})
 }
 
 Sky cover, wind speed, relative humidity, and shortwave radiation are used
 (and validated by \code{SOILWAT2}) only if the corresponding mean monthly flag
-of \code{\link[=swWeather-class]{swWeather}} is turned on
+of \code{\linkS4class{swWeather}} is turned on
 (e.g., slot \code{"use_shortWaveRadMonthly"}); otherwise, values may be missing.
 }
 
